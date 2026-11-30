@@ -10,7 +10,7 @@ SwachhaSetu is an independent MCA research prototype. It is not a BBMP, BSWML, G
 
 ## Current stage
 
-Stage 0 (research, audit, and design) is recorded in `docs/`. Stage 1 has not started. No application code, dependencies, Docker stack, hosted database, or trained model is included.
+Stage 0 research remains in `docs/`. Stage 1 is the local application foundation: the web shell, the API, and local Supabase. Stage 2 has not started. No municipal extract is imported, no model is trained, and no AWS or hosted Supabase project exists.
 
 Read these first:
 
@@ -25,6 +25,50 @@ Read these first:
 
 Provisional pilot: historical BBMP Ward 148, Ejipura, January 2017 microplan. The extracted figures are historical and do not reconcile internally. They are not current municipal resources. No official ward polygon is stored.
 
-## Stack reserved for later stages
+## Run it locally
 
-React, TypeScript, Vite, Tailwind CSS, and Leaflet. FastAPI and Pydantic. Supabase PostgreSQL, PostGIS, Auth, Storage, and RLS. OR-Tools, NetworkX, and OSMnx. PyTorch for one ground-level detector. Local Supabase via Docker is a Stage 1 task and was not started here.
+Docker Desktop must be running. These commands do not create cloud resources.
+
+```sh
+supabase start
+python3 scripts/write-local-env.py
+scripts/start-api.sh
+scripts/start-web.sh
+```
+
+Open http://127.0.0.1:5173. The API health route is http://127.0.0.1:8000/health. Local Supabase API is on port 54321, Postgres on 54322, and Studio on 54323. Studio is for this machine only.
+
+`scripts/reset-db.sh` reapplies the migration and seed. `scripts/stop-supabase.sh` stops this project's Supabase containers and leaves unrelated Docker containers alone.
+
+### Local accounts
+
+These accounts exist only in the local database. The shared password is `LocalDev-148`. Do not copy them to a hosted project.
+
+| Email | Role | Ward |
+| --- | --- | --- |
+| citizen@swachhasetu.local | citizen | Ejipura |
+| citizen.b@swachhasetu.local | citizen | none |
+| supervisor@swachhasetu.local | supervisor | Ejipura |
+| supervisor.b@swachhasetu.local | supervisor | Stage 1 cross-ward fixture |
+| worker@swachhasetu.local | worker | Ejipura |
+| driver@swachhasetu.local | driver | Ejipura |
+| administrator@swachhasetu.local | administrator | all wards |
+
+Registration on the site creates a citizen and ignores any requested role.
+
+### Checks
+
+```sh
+cd frontend && npm test && npm run build && npm run test:e2e
+cd ../backend && .venv/bin/pytest
+```
+
+The browser tests need the local stack and the API. Playwright covers a desktop Chrome profile and a Pixel 5 profile.
+
+### Versions used for Stage 1
+
+Python 3.11.9, FastAPI 0.165.0, Node v24.12.0, npm 11.6.2, React 19.3.1, TypeScript 7.0.2, Vite 8.4.0, Tailwind CSS 4.3.5, Docker 29.9.3, Compose v5.7.0, Supabase CLI 3.4.0, PostgreSQL 17.12, PostGIS 3.3. The machine is Apple Silicon. Container Dockerfiles are present for a later host and were not run in this stage.
+
+## Stack still waiting
+
+Leaflet, OR-Tools, NetworkX, OSMnx, and PyTorch are not installed. Inference, when it arrives, is a CPU path. Training stays a separate job. A later stage may host the containers on AWS and keep the database on hosted Supabase. That needs a written cost estimate and a separate approval. Amazon RDS and Cognito are not substitutes for Supabase.

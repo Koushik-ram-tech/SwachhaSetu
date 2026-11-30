@@ -1,0 +1,113 @@
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom"
+import { AuthProvider } from "./auth/AuthContext.tsx"
+import { PlannedState } from "./components/PlannedState.tsx"
+import { PublicLayout } from "./components/PublicLayout.tsx"
+import { RequireRole } from "./components/RequireRole.tsx"
+import { RoleShell } from "./components/RoleShell.tsx"
+import { AboutPage } from "./pages/AboutPage.tsx"
+import { LandingPage } from "./pages/LandingPage.tsx"
+import { NotFoundPage } from "./pages/NotFoundPage.tsx"
+import { ProfilePage } from "./pages/ProfilePage.tsx"
+import { RegisterPage } from "./pages/RegisterPage.tsx"
+import { RoleHomePage } from "./pages/RoleHomePage.tsx"
+import { SignInPage } from "./pages/SignInPage.tsx"
+import { UnauthorizedPage } from "./pages/UnauthorizedPage.tsx"
+
+export function AppRoutes() {
+  return (
+    <Routes>
+      <Route element={<PublicLayout />}>
+        <Route index element={<LandingPage />} />
+        <Route path="about" element={<AboutPage />} />
+        <Route path="sign-in" element={<SignInPage />} />
+        <Route path="register" element={<RegisterPage />} />
+        <Route path="unauthorized" element={<UnauthorizedPage />} />
+      </Route>
+
+      <Route path="app/citizen" element={<RequireRole role="citizen" />}>
+        <Route element={<RoleShell role="citizen" />}>
+          <Route index element={<RoleHomePage role="citizen" />} />
+          <Route
+            path="report"
+            element={
+              <PlannedState
+                title="Report waste"
+                detail="Photograph upload, location, and an advisory litter detector arrive in a later stage."
+              />
+            }
+          />
+          <Route
+            path="complaints"
+            element={
+              <PlannedState
+                title="My complaints"
+                detail="Complaint history and status updates are not stored yet."
+              />
+            }
+          />
+          <Route path="profile" element={<ProfilePage />} />
+        </Route>
+      </Route>
+
+      <Route path="app/supervisor" element={<RequireRole role="supervisor" />}>
+        <Route element={<RoleShell role="supervisor" />}>
+          <Route index element={<RoleHomePage role="supervisor" />} />
+          <Route path="workforce" element={<PlannedState title="Workforce" detail="Sanitation team rosters are a later stage." />} />
+          <Route path="fleet" element={<PlannedState title="Fleet" detail="Vehicle records are not loaded in this stage." />} />
+          <Route path="tasks" element={<PlannedState title="Collection tasks" detail="Routine collection and sweeping tasks are not generated yet." />} />
+          <Route path="complaints" element={<PlannedState title="Complaints" detail="Supervisor verification of citizen reports is a later stage." />} />
+          <Route path="planner" element={<PlannedState title="Route planner" detail="The optimizer and independent validator are not running." />} />
+          <Route path="recovery" element={<PlannedState title="Disruption recovery" detail="Absence and breakdown recovery are a later stage." />} />
+          <Route path="facilities" element={<PlannedState title="Facilities" detail="Transfer points and unload sites are not configured." />} />
+          <Route path="analytics" element={<PlannedState title="Analytics" detail="Experiment comparison is not available. No sample rates are shown." />} />
+          <Route path="profile" element={<ProfilePage />} />
+        </Route>
+      </Route>
+
+      <Route path="app/worker" element={<RequireRole role="worker" />}>
+        <Route element={<RoleShell role="worker" />}>
+          <Route index element={<RoleHomePage role="worker" />} />
+          <Route path="tasks" element={<PlannedState title="Assigned tasks" detail="A worker’s task list is not assigned yet." />} />
+          <Route path="issue" element={<PlannedState title="Report issue" detail="Field issue reporting is a later stage." />} />
+          <Route path="evidence" element={<PlannedState title="Cleanup evidence" detail="Completion photographs are not collected yet." />} />
+          <Route path="profile" element={<ProfilePage />} />
+        </Route>
+      </Route>
+
+      <Route path="app/driver" element={<RequireRole role="driver" />}>
+        <Route element={<RoleShell role="driver" />}>
+          <Route index element={<RoleHomePage role="driver" />} />
+          <Route path="vehicle" element={<PlannedState title="Assigned vehicle" detail="No vehicle is assigned in this stage." />} />
+          <Route path="routes" element={<PlannedState title="Collection routes" detail="Sequenced stops are not available." />} />
+          <Route path="breakdown" element={<PlannedState title="Report breakdown" detail="Breakdown reporting is a later stage." />} />
+          <Route path="profile" element={<ProfilePage />} />
+        </Route>
+      </Route>
+
+      <Route path="app/administrator" element={<RequireRole role="administrator" />}>
+        <Route element={<RoleShell role="administrator" />}>
+          <Route index element={<RoleHomePage role="administrator" />} />
+          <Route path="users" element={<PlannedState title="User management" detail="Role changes stay in the database seed for this stage." />} />
+          <Route path="datasets" element={<PlannedState title="Dataset management" detail="Historical extracts are not imported." />} />
+          <Route path="configuration" element={<PlannedState title="Configuration" detail="Scenario settings are a later stage." />} />
+          <Route path="experiments" element={<PlannedState title="Research experiments" detail="Baseline comparison is not running." />} />
+          <Route path="audit" element={<PlannedState title="Audit logs" detail="The audit table exists for administrators through the database. This screen does not list it yet." />} />
+          <Route path="profile" element={<ProfilePage />} />
+        </Route>
+      </Route>
+
+      <Route path="app" element={<Navigate to="/" replace />} />
+      <Route path="*" element={<NotFoundPage />} />
+    </Routes>
+  )
+}
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <AuthProvider>
+        <AppRoutes />
+      </AuthProvider>
+    </BrowserRouter>
+  )
+}

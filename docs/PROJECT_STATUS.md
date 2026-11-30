@@ -1,6 +1,6 @@
 # Project status
 
-Date: 1 December 2026. Stage 0 documentation is written. Stage 1 has not started.
+Date: 1 December 2026. Stage 0 documentation remains. Stage 1 local foundation is implemented. Stage 2 has not started. No AWS resources, hosted database, or billing change was made.
 
 ## Environment, rechecked in the planning session on this machine
 
@@ -10,10 +10,12 @@ Date: 1 December 2026. Stage 0 documentation is written. Stage 1 has not started
 - About 65 GiB free of 228 GiB.
 - Python 3.11.9, universal binary, arm64. Imports present: numpy, pandas, scikit-learn, fastapi. Imports absent: torch, ortools, osmnx, cv2.
 - Node v24.12.0 and npm 11.6.2, arm64.
-- Docker CLI 29.9.3. The daemon was not running.
-- Supabase CLI was not installed.
+- Docker CLI 29.9.3 and Compose v5.7.0. The daemon is running for local Supabase.
+- Supabase CLI 3.4.0. Local API port 54321, database port 54322, Studio port 54323.
+- PostgreSQL 17.12 and PostGIS 3.3 inside the local database.
+- Project Python 3.11.9 in `backend/.venv`, FastAPI 0.165.0. System site-packages were not used for the API.
 
-These tools were not installed or started during Stage 0.
+Stage 0 itself did not install or start these tools. Stage 1 did, locally only.
 
 ## Stage 0 checklist
 
@@ -34,7 +36,7 @@ These tools were not installed or started during Stage 0.
 | Duplicate design separates hash, embeddings, human merge, and recurrence | PASS | `AI_STRATEGY.md`. |
 | Shared experimental inputs and distinct solver failure versus infeasibility | PASS | `EXPERIMENTAL_METHODOLOGY.md` and `OPTIMIZATION_MODEL.md`. |
 | 17-step demonstration written as the acceptance workflow | PASS | `ARCHITECTURE.md` and `PROJECT_SPECIFICATION.md`. |
-| Decision log, and Stage 1 still not started | PASS | `DECISION_LOG.md`. No application scaffold. |
+| Decision log at the end of Stage 0 | PASS | `DECISION_LOG.md`. Application code was added later, in Stage 1. |
 
 ## Blockers that remain
 
@@ -43,11 +45,35 @@ These tools were not installed or started during Stage 0.
 - No sourced ward polygon.
 - No public complaint series, facility coordinate list, or live roster.
 - AerialWaste license conflict. The archive was not downloaded.
-- Docker daemon off. Supabase CLI absent. These block Stage 1 until the user approves that stage and starts Docker.
+- Docker and the local Supabase CLI are now in use for Stage 1. They do not remove the dataset blockers above.
 - BBMP statistics page and Fix My Street: HTTP 504.
 - Bye-laws and the 26 August 2025 collection SOP: not read.
 - SCImago not opened for several journals. Those rankings stay blank.
 
+## Stage 1 checklist
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| React app runs with branding and both notices | PASS | Playwright landing tests, desktop and Pixel 5. Screenshots in `docs/stage1-screenshots/`. |
+| FastAPI runs | PASS | `GET /health` returned ok. Uvicorn on 127.0.0.1:8000. |
+| Local Supabase runs | PASS | `supabase start` applied the migration and seed. |
+| Migration applies and PostGIS is enabled | PASS | `20261201120000_stage1_identity.sql`. PostGIS 3.3. Ejipura geometry is null. |
+| Citizen registration | PASS | API test rejects a metadata role of administrator. Playwright registration lands on the citizen overview with no ward. |
+| Five seeded roles sign in | PASS | Playwright signs in citizen, supervisor, worker, driver, and administrator on desktop and mobile. |
+| Role navigation and unauthorized role rejected | PASS | Each role is sent away from another role's workspace. |
+| Unauthorized ward rejected | PASS | Supervisor A receives 403 for the fixture ward. Supervisor B receives 403 for Ejipura. |
+| Backend JWT validation | PASS | Missing, malformed, foreign, expired, wrong audience, wrong issuer, and `none` tokens return 401. |
+| RLS tests on the real database | PASS | `backend/tests/test_authorization.py`, including `SET ROLE authenticated`. |
+| Complaint-row RLS | NOT EXECUTED | No complaint table in Stage 1. See decision D15. |
+| No privileged credential in the frontend bundle | PASS | The production bundle has the public anon key. It does not contain the JWT secret, database URL, or a service-role key. |
+| Typecheck and production build | PASS | `tsc -b` and `vite build`. |
+| Backend tests | PASS | 11 passed. |
+| Frontend unit tests | PASS | 4 passed. |
+| Browser tests | PASS | 6 Playwright tests: landing, five-role boundary, and registration, each on desktop and mobile. |
+| Reproducible run instructions | PASS | `README.md` and `scripts/`. |
+| Stage 0 documents preserved | PASS | The `docs/` research files are still present. |
+| Stage 2 not started | PASS | No dataset import, solver, or model training. |
+
 ## Next step
 
-Stage 1, and only Stage 1, after an explicit approval. The scope and acceptance criteria are in `IMPLEMENTATION_ROADMAP.md`.
+Stage 2 has not started. It begins only with an explicit approval. AWS hosting remains Stage 8 and still requires a cost estimate, infrastructure specification, security strategy, cleanup procedure, acceptance criteria, and a separate approval before any resource is created.

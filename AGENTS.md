@@ -4,7 +4,7 @@ Work only in `/Users/koushikram/Documents/SwachhaSetu`. Do not create a nested p
 
 ## Stage gate
 
-Stage 0 documentation is the current baseline. Do not start Stage 1, install dependencies, start Docker, create a hosted Supabase project, download multi-gigabyte datasets, train a model, or enable billing unless the user explicitly authorizes that stage.
+Stage 1 local foundation is the current baseline. Do not start Stage 2, import municipal datasets, train a model, install OR-Tools or PyTorch, create a hosted Supabase project, create AWS resources, or enable billing unless the user explicitly authorizes that step.
 
 The authoritative end-to-end test is the 17-step demonstration in `docs/PROJECT_SPECIFICATION.md`. Later stages implement that path in order. Do not add dashboards ahead of it.
 

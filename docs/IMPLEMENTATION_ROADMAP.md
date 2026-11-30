@@ -1,10 +1,10 @@
 # Implementation roadmap
 
-Stage 0 is documentation. Stages 1 through 8 are not started.
+Stage 0 is documentation. Stage 1 local foundation is implemented. Stages 2 through 8 are not started.
 
 ## Stage 1 — foundation
 
-Authorized only after a fresh user approval, and only when Docker Desktop is running. The Supabase CLI is not installed on this machine and may be installed in that stage.
+Implemented locally on 1 December 2026. The checks below were the acceptance bar. Stage 2 has not started.
 
 Create:
 
@@ -52,8 +52,18 @@ Insert a verified cleanup. Recover from worker absence and vehicle breakdown. Fr
 
 Completion photographs, supervisor acceptance, citizen status, and the supporting duplicate-candidate review.
 
-## Stage 8 — evaluation
+## Stage 8 — evaluation and, only after a further approval, AWS hosting
 
-Shared-scenario comparison, duplicate ablation, Playwright coverage of the 17 steps, Docker Compose, and GitHub Actions. Hosted Supabase requires another approval. Billing stays off.
+Shared-scenario comparison, duplicate ablation, Playwright coverage of the 17 steps, Docker images, and GitHub Actions.
+
+AWS hosting is part of this stage and does not start until these exist in writing:
+
+- A cost estimate from current public AWS and Supabase prices, covering EC2, EBS, ECR, CloudWatch, Budgets, data transfer, and the Supabase plan. NAT gateways, load balancers, and Route 53 are excluded unless the estimate says why they are required.
+- An infrastructure specification: instance type, VPC layout, security-group rules, IAM actions, disk size, and container CPU architecture.
+- A security strategy: least-privilege IAM, no public database or Studio, TLS at Nginx or Caddy, secrets outside the image, RLS still enabled, synthetic data only.
+- A cleanup procedure that destroys the Terraform-managed resources and states what is retained.
+- Deployment acceptance criteria, including health checks, a private Supabase project, and a check that development passwords are absent.
+
+Explicit approval is required before any `terraform apply`, EC2 launch, or hosted Supabase project. Billing stays off until that approval names a budget. The hosted stack is still Supabase for data and auth, with EC2 running the web and API containers. OR-Tools and PyTorch inference run on the API container with a CPU build. Training stays off the server.
 
 A stage starts when the previous stage's acceptance checks pass. UI decoration does not pull a later stage forward.

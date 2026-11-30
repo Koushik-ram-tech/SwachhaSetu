@@ -1,0 +1,21 @@
+# Packaging for a later host. Stage 1 does not start this file.
+# Supabase stays outside the compose project, reached through environment variables.
+services:
+  api:
+    build:
+      context: ./backend
+    env_file:
+      - ./backend/.env
+    ports:
+      - "8000:8000"
+  web:
+    build:
+      context: ./frontend
+    environment:
+      SUPABASE_URL: ${SUPABASE_URL:?set SUPABASE_URL}
+      SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:?set SUPABASE_ANON_KEY}
+      API_BASE_URL: ${API_BASE_URL:?set API_BASE_URL}
+    ports:
+      - "8080:80"
+    depends_on:
+      - api

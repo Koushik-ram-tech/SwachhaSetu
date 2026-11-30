@@ -52,4 +52,35 @@ Unchanged: React, TypeScript, Vite, Tailwind, Leaflet, FastAPI, Supabase Postgre
 
 ## D13. Stage 0 stop line
 
-Application code, dependency installation, Docker, hosted Supabase, model training, and large downloads were not done.
+Application code, dependency installation, Docker, hosted Supabase, model training, and large downloads were not done during Stage 0. Stage 1 was authorized afterwards.
+
+## D14. Eventual AWS deployment, decided during Stage 1
+
+The application stack stays React, TypeScript, FastAPI, Supabase PostgreSQL, PostGIS, Supabase Auth, Supabase Storage, OR-Tools, and PyTorch. AWS is the intended Stage 8 host. Supabase is not replaced by Amazon RDS or Cognito.
+
+Stage 8 target, after a separate approval and a written cost estimate:
+
+- Amazon EC2 for the containerized application.
+- Amazon VPC and security groups.
+- AWS IAM with least privilege.
+- Amazon EBS for server disk that must persist.
+- Amazon ECR when a private image registry is justified.
+- Amazon CloudWatch for logs and health.
+- AWS Budgets for cost alerts.
+- Terraform for infrastructure.
+- GitHub Actions for CI/CD.
+- Docker images for the web and API processes, including ARM64 and AMD64.
+- Nginx or Caddy for reverse proxy and HTTPS.
+- Hosted Supabase for the database, Auth, private Storage, and authorized Realtime.
+
+Amazon S3, CloudFront, and Route 53 stay unused unless a later note justifies them. Kubernetes is not part of the design.
+
+Stage 1 does not create AWS accounts, IAM users, keys, instances, or hosted databases, and it does not enable billing. Local Supabase remains the development system of record. Hosted demonstration data stays synthetic. Development accounts and Studio stay off the public internet.
+
+## D15. Stage 1 complaint tests
+
+Cross-user isolation is tested on `profiles`. A full complaint table waits for Stage 4. Complaint-row RLS is not marked passed in Stage 1.
+
+## D16. Local Supabase CLI 3.4
+
+`supabase init` wrote `supabase/config.jsonc`, not `config.toml`. The running local Auth service signs access tokens with HS256. The API accepts HS256 with the local JWT secret and ES256 or RS256 through the Auth JWKS endpoint. It rejects the `none` algorithm, a bad signature, expiry, and the wrong issuer or audience.

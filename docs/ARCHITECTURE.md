@@ -59,6 +59,18 @@ This is the authoritative acceptance workflow for the finished essential system.
 
 Duplicate review sits beside steps 6 and 7 as a supporting feature. It is not an automatic merge and it is not a substitute for any numbered step.
 
+## Stage 8 host
+
+Local development uses the Supabase CLI and Docker on this machine. The intended production host is AWS, added in Stage 8 only after the cost, security, cleanup, and acceptance notes in `IMPLEMENTATION_ROADMAP.md` are approved.
+
+EC2 runs the web and API containers behind Nginx or Caddy. VPC security groups limit ingress. IAM is least privilege. EBS holds disk that must survive a reboot. ECR is used if images are not pulled from a public registry. CloudWatch holds logs. AWS Budgets watches spend. Terraform and GitHub Actions reproduce the setup. Hosted Supabase remains the database, Auth, private Storage, and Realtime service. RDS and Cognito are not substitutes.
+
+S3, CloudFront, and Route 53 are optional. Kubernetes is not used.
+
+Configuration is environment-driven. Frontend and API URLs come from environment variables, with a runtime `config.js` for the web container so a built image is not tied to one host. Health is `GET /health` on the API. Secrets stay out of images and out of the frontend bundle. Inference is a CPU path. Training is a separate job. Demonstration data on a hosted project is synthetic. Studio, the database port, and development accounts are not published.
+
+`frontend/Dockerfile`, `backend/Dockerfile`, and `compose.yaml` describe that packaging. Stage 1 does not build or run them, and it does not create AWS resources.
+
 ## What Stage 0 did not build
 
-No frontend, backend, migration, container, hosted project, downloaded road graph, or trained weight file.
+Stage 0 stopped at documentation. Stage 1 adds the local shell, Auth, and identity schema. It does not add AWS resources.
