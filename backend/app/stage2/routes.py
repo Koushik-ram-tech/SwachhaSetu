@@ -54,9 +54,17 @@ def register(current_user: Any) -> None:
             runs = connection.execute(
                 """
                 select id, status, accepted_count, rejected_count, detail, created_at
+                from (
+                  select id, status, accepted_count, rejected_count, detail, created_at
+                  from public.import_runs
+                  order by created_at desc
+                  limit 20
+                ) as recent
+                union
+                select id, status, accepted_count, rejected_count, detail, created_at
                 from public.import_runs
+                where status = 'blocked'
                 order by created_at desc
-                limit 20
                 """
             ).fetchall()
         return {"sources": _rows(sources), "imports": _rows(runs)}

@@ -323,3 +323,5 @@ BSWML's site was opened (`https://bswml.karnataka.gov.in/en`). It did not, in th
 | TACO | Repository yes | Per image license | Citation and metrics yes | Per image license | Only after the training-image license list exists |
 | AerialWaste | Records yes | Blocked by the version license conflict | Paper figures may be cited | No | No |
 | Complaint and facility feeds | Not found | Not applicable | Not applicable | Not applicable | Not applicable |
+
+On 1 December 2026 the Nominatim locality box for Ejipura was recorded. A later Overpass download of roads inside that box did not return a graph: overpass-api.de timed out and overpass.kumi.systems returned HTTP 504. No OpenStreetMap road file was saved. The routing graphs in Stage 3 are synthetic and are not a redistribution of an OSM road database. The historical extract was not edited to supply coordinates or kilograms.

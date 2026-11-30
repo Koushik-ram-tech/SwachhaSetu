@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-Stage 0 is documentation. Stage 1 local foundation and Stage 2 historical operations are implemented. Stages 3 through 8 are not started.
+Stage 0 is documentation. Stages 1, 2, and 3 are implemented locally. Stages 4 through 8 are not started. Stage 3 uses OR-Tools and NetworkX on a synthetic road graph because the OpenStreetMap extract did not download. It does not train a vision model.
 
 ## Stage 1 — foundation
 

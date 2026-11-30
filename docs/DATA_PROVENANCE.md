@@ -25,3 +25,5 @@ Every operational row carries one provenance value:
 Individual worker identities, shifts, daily attendance, absences, vehicle capacity in kilograms, remaining load, breakdowns, start locations, service minutes, transfer waiting time, facility hours, and newly arriving complaints.
 
 The 20 extracted Ejipura block household counts and auto-tipper identifiers may calibrate how many simulated blocks and vehicles exist. They do not certify that those vehicles operated on any later date.
+
+Stage 3 adds another simulated layer. Collection-task locations on the research grid are `synthetic_simulation`. A label such as `block-01` is a research association with the extracted block code, not a verified point inside a block polygon. The 100 kg demand is assumption `stage3-pilot-1`, not a conversion from household counts. The road graph kind is `synthetic_hand_checked` or `synthetic_research_grid`.

@@ -92,3 +92,17 @@ The Ejipura PDF was requested once more on 1 December 2026 and returned HTTP 403
 The audited text extract is imported as `official_historical` with verification `text_extract_unreconciled`. Twenty block rows are stored. Their household counts sum to 12,801. Blocks 21 and 22 are not created. Only the two auto-tipper registrations and three compactor registrations retained in `DATASET_AUDIT.md` are stored. The summary cells are stored beside those rows, and the disagreements stay in `data_discrepancies` with status `unresolved`.
 
 The simulated working day uses assumption set `stage2-demo-1`: four pourakarmikas, two auto-tippers, one compactor, and no kilogram estimate from household counts. That roster is not a resolution of 22 versus 20 vehicles or 165 sweepers. Facilities are synthetic and are not named Bengaluru plants. Collection-block geometry stays null.
+
+## D18. Stage 3 road graph, demand, and sequential solver
+
+The study extent is the OpenStreetMap Nominatim place box for Ejipura (place id 252700449, node 429921855): south 12.9352450, west 77.6174776, north 12.9552450, east 77.6374776. It is a locality box, not an official ward polygon.
+
+A bounded Overpass request to overpass-api.de timed out after 25 seconds. One request to overpass.kumi.systems returned HTTP 504. No road extract was stored. Routing uses a 7-node hand-checked digraph or a 16-node synthetic grid inside that box. Neither is the Bengaluru road network.
+
+Travel time uses a simulation speed of 30 km/h, so one minute is 500 metres. There is no live traffic model. Unreachable pairs stay absent from the matrix. They are not replaced by a large finite cost.
+
+Wet and dry waste use separate auto-tipper tours. A vehicle unloads only at the transfer node, and the load is reset only there. Secondary haulage cannot start before that unload. The coordinated plan is sequential CP-SAT, then routing, then a compactor assignment. It is not claimed to be jointly optimal.
+
+Pilot demand is assumption `stage3-pilot-1`: 100 kg and 15 minutes per synthetic collection task. That quantity is not derived from the 2017 household counts. `collection_tasks.estimated_quantity` stays null.
+
+Historical routes were not available, so Baseline A is a synthetic fixed order. On the hand-checked instance, Baseline A, Baseline B, and the proposed method all validated as `feasible` with the same 17,500 m primary and 12,500 m secondary distance. That tie is not evidence that the methods differ. The shortage instance validated as `infeasible_problem`.

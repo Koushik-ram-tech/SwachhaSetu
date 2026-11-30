@@ -85,6 +85,7 @@ function WorkforceTable({ scenarioId }: { scenarioId: string }) {
           <input className="rounded-xl border border-forest/20 bg-white px-3 py-2" value={query} onChange={(event) => setQuery(event.target.value)} />
         </label>
       </div>
+      <SchedulePanel scenarioId={scenarioId} />
       {error ? <Message tone="error">{error}</Message> : null}
       {notice ? <Message tone="ok">{notice}</Message> : null}
       {visible.length === 0 ? (
@@ -137,6 +138,68 @@ function WorkforceTable({ scenarioId }: { scenarioId: string }) {
           </table>
         </div>
       )}
+    </div>
+  )
+}
+
+function SchedulePanel({ scenarioId }: { scenarioId: string }) {
+  const [rows, setRows] = useState<{ worker_id: string; task_id: string; start_min: number; end_min: number; kind: string }[]>([])
+  const [note, setNote] = useState<string | null>(null)
+
+  useEffect(() => {
+    let active = true
+    api<{ plan_id: string; method: string }[]>(`/optimization/scenarios/${scenarioId}/runs`)
+      .then((runs) => {
+        const proposed = runs.find((run) => run.method === "proposed")
+        if (!proposed) return null
+        return api<{ assignments: { worker_id: string; task_id: string; start_min: number; end_min: number; kind: string }[] }>(
+          `/optimization/plans/${proposed.plan_id}`,
+        )
+      })
+      .then((plan) => {
+        if (!active) return
+        setRows(plan?.assignments ?? [])
+        setNote(plan ? "Scheduled minutes come from the stored plan. Attendance is not utilization." : null)
+      })
+      .catch(() => {
+        if (active) setNote(null)
+      })
+    return () => {
+      active = false
+    }
+  }, [scenarioId])
+
+  if (rows.length === 0) return <p className="text-sm text-teal">No optimization assignment is stored for this scenario.</p>
+  const minutes = new Map<string, number>()
+  for (const row of rows) minutes.set(row.worker_id, (minutes.get(row.worker_id) ?? 0) + (row.end_min - row.start_min))
+  return (
+    <div className="overflow-x-auto rounded-2xl bg-white">
+      <table className="w-full text-left text-sm">
+        <caption className="px-4 py-3 text-left text-xs uppercase tracking-wide text-teal">
+          Optimization assignments. Utilization is scheduled minutes against the scenario shift, not attendance.
+        </caption>
+        <thead className="text-xs uppercase tracking-wide text-teal">
+          <tr>
+            <th className="px-3 py-2">Worker</th>
+            <th className="px-3 py-2">Task</th>
+            <th className="px-3 py-2">Interval</th>
+            <th className="px-3 py-2">Kind</th>
+            <th className="px-3 py-2">Scheduled min</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((row) => (
+            <tr key={`${row.worker_id}-${row.task_id}-${row.start_min}`} className="border-t border-forest/10">
+              <td className="px-3 py-2">{row.worker_id}</td>
+              <td className="px-3 py-2">{row.task_id}</td>
+              <td className="px-3 py-2">{row.start_min}–{row.end_min}</td>
+              <td className="px-3 py-2">{row.kind}</td>
+              <td className="px-3 py-2">{minutes.get(row.worker_id)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {note ? <p className="px-4 py-3 text-xs text-teal">{note}</p> : null}
     </div>
   )
 }

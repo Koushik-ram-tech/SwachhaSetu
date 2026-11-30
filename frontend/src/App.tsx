@@ -14,6 +14,7 @@ import { DatasetsPage } from "./pages/operations/DatasetsPage.tsx"
 import { FacilitiesPage } from "./pages/operations/FacilitiesPage.tsx"
 import { FleetPage } from "./pages/operations/FleetPage.tsx"
 import { OperationsHome } from "./pages/operations/OperationsHome.tsx"
+import { PlannerPage } from "./pages/operations/PlannerPage.tsx"
 import { ProvenancePage } from "./pages/operations/ProvenancePage.tsx"
 import { TasksPage } from "./pages/operations/TasksPage.tsx"
 import { WorkforcePage } from "./pages/operations/WorkforcePage.tsx"
@@ -66,7 +67,7 @@ export function AppRoutes() {
           <Route path="blocks" element={<BlocksPage />} />
           <Route path="provenance" element={<ProvenancePage />} />
           <Route path="complaints" element={<PlannedState title="Complaints" detail="Supervisor verification of citizen reports is a later stage." />} />
-          <Route path="planner" element={<PlannedState title="Route planner" detail="The optimizer and independent validator are not running." />} />
+          <Route path="planner" element={<PlannerPage />} />
           <Route path="recovery" element={<PlannedState title="Disruption recovery" detail="Absence and breakdown recovery are a later stage." />} />
           <Route path="facilities" element={<FacilitiesPage />} />
           <Route path="analytics" element={<PlannedState title="Analytics" detail="Experiment comparison is not available. No sample rates are shown." />} />

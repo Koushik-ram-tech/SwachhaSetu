@@ -172,3 +172,9 @@ At the event time, freeze completed work and the load already on a vehicle. Re-p
 - Proposed: coordinated repair with fewer changes to unaffected assignments, then the validator.
 
 Duplicate filtering is on or off for every method in an ablation. It is not left on for the proposed method only. Verification status is the same for every routing method unless the scenario says verification is the experimental variable.
+
+## What Stage 3 implemented
+
+The code follows the sequential order in this document: crews, field workers, primary routes, secondary hauls, then the independent validator. CP-SAT makes the crew and field decisions. The routing solver makes the stop order. A further CP-SAT model assigns each unloaded stream to a compactor. The three are not one joint model, so a feasible coordinated plan is not called optimal.
+
+Baseline A could not use the printed block-to-auto assignment. Only two auto-tipper plates were retained, so the implemented Baseline A is a documented synthetic identifier order. It still has to pass the same validator. Baseline D was not implemented.

@@ -1,6 +1,6 @@
 # Data model
 
-Stage 1 created the identity and audit tables. Stage 2 added the operational tables below. Names further down that are not in the Stage 2 list are still logical and are not created yet.
+Stage 1 created the identity and audit tables. Stage 2 added the operational tables below. Stage 3 added the optimization tables in migration `20261202010000_stage3_optimization.sql`. Names further down that are not in those lists are still logical and are not created yet.
 
 ## Stage 1 tables
 
@@ -75,3 +75,13 @@ PostGIS indexes are added with the geometry columns in the migration that introd
 ## Retention
 
 Audit rows and plan versions are kept for the research record. Raw images follow the private-bucket policy. Scenario seeds are stored with experiment runs so a result can be repeated.
+
+## Stage 3 tables
+
+- `road_networks`: source, kind, extent, CRS, node and edge counts, checksum, and the retrieval note.
+- `scenario_input_snapshots`: the hash a plan must match before approval.
+- `optimization_demands` and `operational_locations`: synthetic quantities and coordinates. They do not fill `collection_tasks.estimated_quantity`.
+- `optimization_runs` and `operational_plans`: solver status stays separate from the validator outcome. At most one plan per scenario has status `approved`.
+- `plan_assignments`, `plan_stops`, `plan_secondary`, `plan_unserved`, `plan_violations`, `plan_approvals`.
+
+Large graphs stay out of these rows. The hand-checked graph has 7 nodes and 9 edges. The research grid has 16 nodes and 42 edges. Approval is the function `approve_operational_plan`, which rejects an invalid outcome and a stale hash.

@@ -54,3 +54,11 @@ Duplicate precision, false-merge rate, and multi-angle recall are reported only 
 ## Integrity
 
 Hold out the vision test split before training. Do not tune on it. Report unfavourable runs. Do not describe a synthetic scenario as a municipal field trial.
+
+## Stage 3 recorded comparison
+
+The hand-checked instance was solved three times on 1 December 2026. Baseline A, Baseline B, and the proposed sequential method each returned validator outcome `feasible`, primary distance 17,500 m, and secondary distance 12,500 m. The proposed run took about 8 ms. The distances tie because every method served the same stops. This is not a finding that the proposed method is shorter.
+
+The pilot instance, 20 collection tasks of 100 kg on the synthetic grid, returned `feasible` in about 16 seconds. Primary distance was 18,930 m and secondary distance was 4,332 m. Mean load utilization of the vehicles that collected was 1.0, which means those vehicles reached the 1,000 kg capacity. Worker scheduled utilization was about 0.023 because the metric counts field service minutes over the 480-minute shifts and does not count crew duty. The shortage instance, one auto-tipper and no compactor, returned `infeasible_problem` with the note `wet routing infeasible`. It is not a successful plan.
+
+No fuel or rupee saving is reported. Baseline D and disruption repair were not run.

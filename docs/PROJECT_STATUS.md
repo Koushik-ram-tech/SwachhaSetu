@@ -90,8 +90,21 @@ Stage 0 itself did not install or start these tools. Stage 1 did, locally only.
 | Dashboard counts come from stored rows | PASS | Playwright changes attendance and compactor availability and the overview counts follow. |
 | Cross-ward and citizen denial | PASS | Supervisor B receives no Ejipura blocks. A citizen receives 403 on workforce. |
 | Frontend typecheck, lint, and production build | PASS | `tsc -b`, oxlint, and `vite build`. Bundle has no service-role key, database URL, or JWT secret. |
-| Stage 3 not started | PASS | No OR-Tools install, no route solver, no model training. |
+| Stage 3 later started | SUPERSEDED | Stage 3 was authorized after this checklist and is recorded below. |
+
+## Stage 3 checklist
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| Stage 1 and Stage 2 tests still pass | PASS | Backend 32 passed. Frontend unit 4 passed. Playwright 12 passed. |
+| Real road-network extract | BLOCKED | Overpass timed out, then HTTP 504. The stored graph is synthetic. |
+| Hand-checked benchmark | PASS | Validator outcome `feasible`. Primary distance 17,500 m. Secondary distance 12,500 m. |
+| Pilot research scenario | PASS | 20 synthetic collection tasks served. Runtime about 16 s. Not an official ward route. |
+| Resource shortage | PASS | Validator outcome `infeasible_problem`. Not approvable. |
+| Invalid and stale approval | PASS | API returns 422 and 409. |
+| Citizen optimization denial | PASS | API 403 and the planner route stays outside the citizen workspace. |
+| Stage 4 not started | PASS | No complaint photos, no model training, no disruption recovery. |
 
 ## Next step
 
-Stage 3 has not started. It begins only with an explicit approval. AWS hosting remains Stage 8 and still requires a cost estimate, infrastructure specification, security strategy, cleanup procedure, acceptance criteria, and a separate approval before any resource is created.
+Stage 4 has not started. It begins only with an explicit approval. AWS hosting remains Stage 8 and still requires a cost estimate, infrastructure specification, security strategy, cleanup procedure, acceptance criteria, and a separate approval before any resource is created.

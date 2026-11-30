@@ -32,3 +32,5 @@ The interface is checked in the browser for the flows that stage actually ships.
 ## Small-instance check
 
 At least one instance of at most 12 tasks is solved by the heuristic and by the integrated CP-SAT model. Agreement is recorded. Disagreement is recorded. The heuristic is not renamed optimal because the two agreed on a larger ward instance.
+
+Stage 3 tests are in `backend/tests/test_stage3_solver.py` and `backend/tests/test_stage3_api.py`, plus `frontend/e2e/planner.spec.ts`. They cover the directed shortest path, a missing demand, the hand-checked feasible and infeasible cases, an overloaded stop, a missed synchronized arrival, execution failure, the pilot, the shortage case, citizen and cross-ward denial, and rejection of an invalid or stale approval. The coordinated result is not labelled optimal.

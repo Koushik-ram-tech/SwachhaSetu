@@ -167,8 +167,17 @@ def test_generation_failure_rolls_back() -> None:
 
 def test_attendance_fleet_and_role_boundaries() -> None:
     supervisor = auth("supervisor@swachhasetu.local")
-    scenario_id = client.get("/scenarios?ward_id=" + EJIPURA, headers=supervisor).json()[0]["id"]
-    workers = client.get(f"/workforce?scenario_id={scenario_id}", headers=supervisor).json()
+    scenario_id = None
+    workers: list[dict] = []
+    for scenario in client.get("/scenarios?ward_id=" + EJIPURA, headers=supervisor).json():
+        candidate = client.get(f"/workforce?scenario_id={scenario['id']}", headers=supervisor).json()
+        if any(row["worker_role"] == "pourakarmika" for row in candidate) and any(
+            row["worker_role"] == "auto_tipper_driver" for row in candidate
+        ):
+            scenario_id = scenario["id"]
+            workers = candidate
+            break
+    assert scenario_id is not None
     sweeper = next(row for row in workers if row["worker_role"] == "pourakarmika")
     driver = next(row for row in workers if row["worker_role"] == "auto_tipper_driver")
     blocked = client.patch(

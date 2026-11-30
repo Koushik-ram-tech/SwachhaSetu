@@ -21,7 +21,7 @@ export const navigation: Record<AppRole, NavItem[]> = {
     { label: "Collection blocks", to: "/app/supervisor/blocks", planned: false },
     { label: "Provenance", to: "/app/supervisor/provenance", planned: false },
     { label: "Complaints", to: "/app/supervisor/complaints", planned: true },
-    { label: "Route planner", to: "/app/supervisor/planner", planned: true },
+    { label: "Route planner", to: "/app/supervisor/planner", planned: false },
     { label: "Disruption recovery", to: "/app/supervisor/recovery", planned: true },
     { label: "Facilities", to: "/app/supervisor/facilities", planned: false },
     { label: "Analytics", to: "/app/supervisor/analytics", planned: true },

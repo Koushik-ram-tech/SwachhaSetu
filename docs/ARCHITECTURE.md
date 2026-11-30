@@ -69,7 +69,11 @@ S3, CloudFront, and Route 53 are optional. Kubernetes is not used.
 
 Configuration is environment-driven. Frontend and API URLs come from environment variables, with a runtime `config.js` for the web container so a built image is not tied to one host. Health is `GET /health` on the API. Secrets stay out of images and out of the frontend bundle. Inference is a CPU path. Training is a separate job. Demonstration data on a hosted project is synthetic. Studio, the database port, and development accounts are not published.
 
-`frontend/Dockerfile`, `backend/Dockerfile`, and `compose.yaml` describe that packaging. Stage 1 does not build or run them, and it does not create AWS resources.
+`frontend/Dockerfile`, `backend/Dockerfile`, and `compose.yaml` describe that packaging. They were not built or run for Stage 3, and no AWS resources were created.
+
+## Stage 3 local path
+
+The supervisor route planner calls FastAPI. The solver runs inside the request threadpool, with a time limit, and does not use Redis or Celery. OR-Tools CP-SAT assigns crews and field workers. OR-Tools Routing builds one tour per waste stream. A second CP-SAT model schedules compactor trips after primary unloading. `validate.py` checks the plan without reading the solver status. Leaflet 1.9.4 draws the stored stop coordinates on OpenStreetMap tiles. If the map fails, the tables remain.
 
 ## What Stage 0 did not build
 
