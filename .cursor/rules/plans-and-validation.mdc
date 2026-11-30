@@ -1,0 +1,19 @@
+---
+description: How operational plans, solver failures, and AI outputs must be handled
+alwaysApply: true
+---
+
+# Plans, solvers, and model output
+
+- A plan is approvable only after the independent validator returns `feasible` or `feasible_with_optional_unserved`.
+- `mandatory_constraint_violation`, `infeasible_problem`, `timeout_without_validated_solution`, and `execution_failure` cannot be approved.
+- `execution_failure` means the solver process did not return a solution status. `infeasible_problem` means the solver proved no feasible solution. Keep both statuses.
+- Do not drop a mandatory sweep, collection, or secondary haul to shorten a route.
+- A cleanup that needs both a team and a vehicle is unassigned unless their time windows overlap.
+- Vision output does not set waste weight, team size, or dispatch.
+- Perceptual hash and embedding distance are separate duplicate signals. Merge only after supervisor approval.
+
+```text
+BAD: status = success, unserved_mandatory = [sweep_A]
+GOOD: status = infeasible_problem, unserved_mandatory = [sweep_A]
+```

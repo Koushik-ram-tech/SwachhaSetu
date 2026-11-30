@@ -1,0 +1,61 @@
+# Data model
+
+Stage 1 creates only the identity and audit tables. Later migrations add the operational tables. Names below are the logical model. SQL is written when implementation is authorized.
+
+## Stage 1 tables
+
+- `profiles`: user id references the auth user, display name, and no self-serve role column that the user can raise.
+- `roles`: the five role names.
+- `user_roles`: user, role, granted by, granted at. Unique on user and role.
+- `wards`: historical ward number, name, boundary version label, `geometry_type` (`none` or, later, `official` or `approximate_study_area`), and optional geometry.
+- `user_ward_assignments`: supervisor or worker to ward.
+- `audit_logs`: actor, action, entity, timestamp, and a JSON snapshot of the change.
+
+RLS is enabled on every table. Policies start from deny. The Stage 1 tests are the cross-user and cross-ward checks in `TEST_STRATEGY.md`.
+
+## Later operational tables
+
+Identity remains as above. Add:
+
+- `data_sources`, `dataset_versions`, `import_runs`
+- `historical_workforce_statistics`, `historical_fleet_statistics`, `collection_blocks`
+- `workers`, `worker_shifts`, `worker_attendance`
+- `cleanup_teams`, `cleanup_team_members`, `task_requirements`
+- `vehicles`, `vehicle_types`, `vehicle_crews`
+- `facilities`, `facility_waste_categories`
+- `complaints`, `complaint_images`, `complaint_status_history`
+- `waste_incidents`, `incident_complaint_links`, `image_predictions`, `incident_reviews`
+- `collection_tasks`, `routes`, `route_stops`, `secondary_hauls`
+- `optimization_runs`, `proposed_plans`, `plan_approvals`
+- `disruption_events`, `cleanup_evidence`
+- `experiment_scenarios`, `experiment_runs`, `experiment_metrics`
+
+Every operational row has `provenance` and, where relevant, `boundary_version`. Historical vehicle registration numbers and simulated vehicle ids are different tables.
+
+## State transitions
+
+Complaint: `submitted`, `under_review`, `verified`, `rejected`, `scheduled`, `resolved`, `reopened`. A citizen can create and read their own complaint. Verification and resolution are supervisor actions.
+
+Incident: `candidate`, `verified`, `merged`, `recurrence`, `closed`. Merge keeps the original complaint rows and links them. Recurrence is a new incident that points at a closed one.
+
+Task: `planned`, `approved`, `in_progress`, `completed`, `unserved`, `deferred`. A mandatory task cannot move to `unserved` on an approved plan.
+
+Optimization run: `queued`, `running`, `feasible`, `infeasible`, `time_limit`, `execution_failure`. The validator outcome is a separate column, not a rewrite of the solver status.
+
+Plan: `proposed`, `approved`, `rejected`, `superseded`. Approval stores the validator outcome and fails unless that outcome is `feasible` or `feasible_with_optional_unserved`. A unique constraint on plan version plus an update conditioned on the current status stops two supervisors approving the same version.
+
+Evidence: `uploaded`, `accepted`, `rejected`. Citizen-visible status changes only after acceptance.
+
+Disruption: `recorded`, `replanned`, `accepted`, `unrecoverable`.
+
+## Storage
+
+Complaint photographs and cleanup evidence use private buckets. The API checks type and size, decodes the file as an image, strips EXIF, and stores confirmed coordinates in a column of their own. Signed URLs expire. The service-role key stays on the server.
+
+## Indexes
+
+PostGIS indexes are added with the geometry columns in the migration that introduces them. Stage 1 enables PostGIS even though Ward 148 has no polygon yet, so later migrations do not rebuild the extension step.
+
+## Retention
+
+Audit rows and plan versions are kept for the research record. Raw images follow the private-bucket policy. Scenario seeds are stored with experiment runs so a result can be repeated.

@@ -1,0 +1,19 @@
+---
+description: SwachhaSetu identity, stage gate, and evidence limits
+alwaysApply: true
+---
+
+# SwachhaSetu scope
+
+- Work only in this repository. The product name is SwachhaSetu (ಸ್ವಚ್ಛ ಸೇತು).
+- This is an academic prototype, not a BBMP, BSWML, or Greater Bengaluru Authority system.
+- Implement the 17-step demonstration in `docs/PROJECT_SPECIFICATION.md` before extra dashboards.
+- Do not install packages, start Docker, train models, or create hosted Supabase resources unless the user has authorized that stage.
+- Do not invent municipal counts, polygons, citations, or experiment results.
+- Label simulated workers, vehicles, routes, and complaints as simulated.
+- Historical Ward 148 figures are 2017 extracts. They are not a live roster.
+
+```text
+BAD: store 22 auto-tippers as today's available fleet
+GOOD: store the 2017 extract with provenance official_historical and a reconciliation note
+```
