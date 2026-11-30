@@ -1,6 +1,6 @@
 # Data model
 
-Stage 1 creates only the identity and audit tables. Later migrations add the operational tables. Names below are the logical model. SQL is written when implementation is authorized.
+Stage 1 created the identity and audit tables. Stage 2 added the operational tables below. Names further down that are not in the Stage 2 list are still logical and are not created yet.
 
 ## Stage 1 tables
 
@@ -12,6 +12,22 @@ Stage 1 creates only the identity and audit tables. Later migrations add the ope
 - `audit_logs`: actor, action, entity, timestamp, and a JSON snapshot of the change.
 
 RLS is enabled on every table. Policies start from deny. The Stage 1 tests are the cross-user and cross-ward checks in `TEST_STRATEGY.md`.
+
+## Stage 2 tables
+
+Migration `20261201183000_stage2_operations.sql`. Historical rows and simulated rows are different tables.
+
+- `waste_streams`, `vehicle_categories`, `compatibility_rules`
+- `data_sources`, `dataset_versions`, `import_runs`
+- `historical_statistics`, `data_discrepancies`, `collection_blocks`, `historical_vehicle_references`
+- `scenarios`
+- `workers`, `worker_qualifications`, `shifts`, `worker_shifts`, `worker_attendance`
+- `cleanup_teams`, `cleanup_team_members`
+- `vehicles`, `vehicle_crews`
+- `facilities`, `facility_acceptance`
+- `collection_tasks`, `task_requirements`, `secondary_loads`
+
+`collection_blocks.geom` and `facilities.geom` are PostGIS geometry columns and are null for the Ejipura extract and the synthetic facilities. A GiST index exists for each. Simulated scenario rows use `provenance = synthetic_simulation`. The text extract uses `official_historical`. Task status in this stage stays `planned`, and `estimated_quantity` must stay null.
 
 ## Later operational tables
 

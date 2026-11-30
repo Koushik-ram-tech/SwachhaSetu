@@ -84,3 +84,11 @@ Cross-user isolation is tested on `profiles`. A full complaint table waits for S
 ## D16. Local Supabase CLI 3.4
 
 `supabase init` wrote `supabase/config.jsonc`, not `config.toml`. The running local Auth service signs access tokens with HS256. The API accepts HS256 with the local JWT secret and ES256 or RS256 through the Auth JWKS endpoint. It rejects the `none` algorithm, a bad signature, expiry, and the wrong issuer or audience.
+
+## D17. Stage 2 historical import and simulated day
+
+The Ejipura PDF was requested once more on 1 December 2026 and returned HTTP 403. That retrieval is stored as an import run with status `blocked`. It is not a successful import.
+
+The audited text extract is imported as `official_historical` with verification `text_extract_unreconciled`. Twenty block rows are stored. Their household counts sum to 12,801. Blocks 21 and 22 are not created. Only the two auto-tipper registrations and three compactor registrations retained in `DATASET_AUDIT.md` are stored. The summary cells are stored beside those rows, and the disagreements stay in `data_discrepancies` with status `unresolved`.
+
+The simulated working day uses assumption set `stage2-demo-1`: four pourakarmikas, two auto-tippers, one compactor, and no kilogram estimate from household counts. That roster is not a resolution of 22 versus 20 vehicles or 165 sweepers. Facilities are synthetic and are not named Bengaluru plants. Collection-block geometry stays null.

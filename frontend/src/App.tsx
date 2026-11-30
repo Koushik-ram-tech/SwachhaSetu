@@ -9,6 +9,14 @@ import { LandingPage } from "./pages/LandingPage.tsx"
 import { NotFoundPage } from "./pages/NotFoundPage.tsx"
 import { ProfilePage } from "./pages/ProfilePage.tsx"
 import { RegisterPage } from "./pages/RegisterPage.tsx"
+import { BlocksPage } from "./pages/operations/BlocksPage.tsx"
+import { DatasetsPage } from "./pages/operations/DatasetsPage.tsx"
+import { FacilitiesPage } from "./pages/operations/FacilitiesPage.tsx"
+import { FleetPage } from "./pages/operations/FleetPage.tsx"
+import { OperationsHome } from "./pages/operations/OperationsHome.tsx"
+import { ProvenancePage } from "./pages/operations/ProvenancePage.tsx"
+import { TasksPage } from "./pages/operations/TasksPage.tsx"
+import { WorkforcePage } from "./pages/operations/WorkforcePage.tsx"
 import { RoleHomePage } from "./pages/RoleHomePage.tsx"
 import { SignInPage } from "./pages/SignInPage.tsx"
 import { UnauthorizedPage } from "./pages/UnauthorizedPage.tsx"
@@ -52,13 +60,15 @@ export function AppRoutes() {
       <Route path="app/supervisor" element={<RequireRole role="supervisor" />}>
         <Route element={<RoleShell role="supervisor" />}>
           <Route index element={<RoleHomePage role="supervisor" />} />
-          <Route path="workforce" element={<PlannedState title="Workforce" detail="Sanitation team rosters are a later stage." />} />
-          <Route path="fleet" element={<PlannedState title="Fleet" detail="Vehicle records are not loaded in this stage." />} />
-          <Route path="tasks" element={<PlannedState title="Collection tasks" detail="Routine collection and sweeping tasks are not generated yet." />} />
+          <Route path="workforce" element={<WorkforcePage />} />
+          <Route path="fleet" element={<FleetPage />} />
+          <Route path="tasks" element={<TasksPage />} />
+          <Route path="blocks" element={<BlocksPage />} />
+          <Route path="provenance" element={<ProvenancePage />} />
           <Route path="complaints" element={<PlannedState title="Complaints" detail="Supervisor verification of citizen reports is a later stage." />} />
           <Route path="planner" element={<PlannedState title="Route planner" detail="The optimizer and independent validator are not running." />} />
           <Route path="recovery" element={<PlannedState title="Disruption recovery" detail="Absence and breakdown recovery are a later stage." />} />
-          <Route path="facilities" element={<PlannedState title="Facilities" detail="Transfer points and unload sites are not configured." />} />
+          <Route path="facilities" element={<FacilitiesPage />} />
           <Route path="analytics" element={<PlannedState title="Analytics" detail="Experiment comparison is not available. No sample rates are shown." />} />
           <Route path="profile" element={<ProfilePage />} />
         </Route>
@@ -88,8 +98,9 @@ export function AppRoutes() {
         <Route element={<RoleShell role="administrator" />}>
           <Route index element={<RoleHomePage role="administrator" />} />
           <Route path="users" element={<PlannedState title="User management" detail="Role changes stay in the database seed for this stage." />} />
-          <Route path="datasets" element={<PlannedState title="Dataset management" detail="Historical extracts are not imported." />} />
-          <Route path="configuration" element={<PlannedState title="Configuration" detail="Scenario settings are a later stage." />} />
+          <Route path="datasets" element={<DatasetsPage />} />
+          <Route path="configuration" element={<OperationsHome title="Scenario configuration" />} />
+          <Route path="provenance" element={<ProvenancePage />} />
           <Route path="experiments" element={<PlannedState title="Research experiments" detail="Baseline comparison is not running." />} />
           <Route path="audit" element={<PlannedState title="Audit logs" detail="The audit table exists for administrators through the database. This screen does not list it yet." />} />
           <Route path="profile" element={<ProfilePage />} />

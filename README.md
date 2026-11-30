@@ -10,7 +10,7 @@ SwachhaSetu is an independent MCA research prototype. It is not a BBMP, BSWML, G
 
 ## Current stage
 
-Stage 0 research remains in `docs/`. Stage 1 is the local application foundation: the web shell, the API, and local Supabase. Stage 2 has not started. No municipal extract is imported, no model is trained, and no AWS or hosted Supabase project exists.
+Stage 0 research remains in `docs/`. Stage 1 is the local application foundation. Stage 2 adds the Ejipura text extract, simulated working days, workforce, fleet, facilities, and routine tasks. Stage 3 has not started. No model is trained, and no AWS or hosted Supabase project exists.
 
 Read these first:
 
@@ -38,7 +38,13 @@ scripts/start-web.sh
 
 Open http://127.0.0.1:5173. The API health route is http://127.0.0.1:8000/health. Local Supabase API is on port 54321, Postgres on 54322, and Studio on 54323. Studio is for this machine only.
 
-`scripts/reset-db.sh` reapplies the migration and seed. `scripts/stop-supabase.sh` stops this project's Supabase containers and leaves unrelated Docker containers alone.
+`scripts/reset-db.sh` reapplies the migrations and seed for this project only. It drops local scenarios. After a reset, import the audited extract again:
+
+```sh
+cd backend && .venv/bin/python -m app.stage2.importer
+```
+
+That command records `imported_with_unresolved_discrepancies` for the text extract and leaves the binary PDF run as `blocked`. `scripts/stop-supabase.sh` stops this project's Supabase containers and leaves unrelated Docker containers alone.
 
 ### Local accounts
 

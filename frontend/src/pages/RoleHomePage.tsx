@@ -1,10 +1,14 @@
 import { useAuth } from "../auth/useAuth.ts"
 import { roleLabel } from "../auth/types.ts"
 import type { AppRole } from "../auth/types.ts"
+import { OperationsHome } from "./operations/OperationsHome.tsx"
 
 export function RoleHomePage({ role }: { role: AppRole }) {
   const auth = useAuth()
   const wards = auth.account?.wards ?? []
+  if (role === "supervisor" || role === "administrator") {
+    return <OperationsHome title={`${roleLabel(role)} overview`} />
+  }
   return (
     <section className="max-w-3xl">
       <h1 className="font-display text-5xl text-forest">{roleLabel(role)} overview</h1>

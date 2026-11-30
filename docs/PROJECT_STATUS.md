@@ -1,6 +1,6 @@
 # Project status
 
-Date: 1 December 2026. Stage 0 documentation remains. Stage 1 local foundation is implemented. Stage 2 has not started. No AWS resources, hosted database, or billing change was made.
+Date: 1 December 2026. Stage 0 documentation remains. Stage 1 local foundation and Stage 2 operations are implemented. Stage 3 has not started. No AWS resources, hosted database, or billing change was made.
 
 ## Environment, rechecked in the planning session on this machine
 
@@ -72,8 +72,26 @@ Stage 0 itself did not install or start these tools. Stage 1 did, locally only.
 | Browser tests | PASS | 6 Playwright tests: landing, five-role boundary, and registration, each on desktop and mobile. |
 | Reproducible run instructions | PASS | `README.md` and `scripts/`. |
 | Stage 0 documents preserved | PASS | The `docs/` research files are still present. |
-| Stage 2 not started | PASS | No dataset import, solver, or model training. |
+| Stage 1 stopped before the solver | PASS | No route optimizer or model training was added in Stage 1. Stage 2 later imported the audited extract. |
+
+## Stage 2 checklist
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| Stage 1 sign-in, roles, and health still work | PASS | Backend 21 passed, including the original 11. Playwright foundation tests passed on desktop and Pixel 5. |
+| Audited Ejipura text extract imported with provenance | PASS | 20 blocks, household sum 12,801, status `imported_with_unresolved_discrepancies`. |
+| Binary PDF import | BLOCKED | One GET returned HTTP 403. The import run status is `blocked`. |
+| Unresolved discrepancies remain visible | PASS | Five `data_discrepancies` rows stay `unresolved`. |
+| Missing blocks and plates were not invented | PASS | No block 21 or 22. Five historical vehicle references: the two retained auto-tipper plates and three compactor identifiers. |
+| Import is idempotent and rejects bad rows | PASS | `backend/tests/test_stage2.py`. |
+| Simulated days are reproducible and isolated | PASS | Same seed and assumptions do not duplicate tasks. A second scenario does not replace the first. |
+| Workforce, attendance, fleet, crews, and waste rules | PASS | Database checks and API tests. Special-care waste is not allowed on ordinary vehicles. |
+| Facilities and secondary loads | PASS | Synthetic facilities, provenance `synthetic_simulation`, geometry null. Pending secondary loads are stored and not routed. |
+| Dashboard counts come from stored rows | PASS | Playwright changes attendance and compactor availability and the overview counts follow. |
+| Cross-ward and citizen denial | PASS | Supervisor B receives no Ejipura blocks. A citizen receives 403 on workforce. |
+| Frontend typecheck, lint, and production build | PASS | `tsc -b`, oxlint, and `vite build`. Bundle has no service-role key, database URL, or JWT secret. |
+| Stage 3 not started | PASS | No OR-Tools install, no route solver, no model training. |
 
 ## Next step
 
-Stage 2 has not started. It begins only with an explicit approval. AWS hosting remains Stage 8 and still requires a cost estimate, infrastructure specification, security strategy, cleanup procedure, acceptance criteria, and a separate approval before any resource is created.
+Stage 3 has not started. It begins only with an explicit approval. AWS hosting remains Stage 8 and still requires a cost estimate, infrastructure specification, security strategy, cleanup procedure, acceptance criteria, and a separate approval before any resource is created.

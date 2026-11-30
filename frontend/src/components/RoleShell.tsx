@@ -10,8 +10,8 @@ export function RoleShell({ role }: { role: AppRole }) {
   const auth = useAuth()
   const items = navigation[role]
   return (
-    <div className="min-h-svh md:grid md:grid-cols-[16rem_1fr]">
-      <aside className="border-b border-forest/10 bg-forest text-mint md:min-h-svh md:border-b-0 md:border-r">
+    <div className="flex h-svh flex-col overflow-hidden md:grid md:grid-cols-[16rem_1fr]">
+      <aside className="shrink-0 border-b border-forest/10 bg-forest text-mint md:min-h-0 md:overflow-y-auto md:border-b-0 md:border-r">
         <div className="flex items-center gap-3 px-4 py-4">
           <Logo className="h-9 w-9" />
           <div>
@@ -37,8 +37,8 @@ export function RoleShell({ role }: { role: AppRole }) {
           ))}
         </nav>
       </aside>
-      <div>
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-forest/10 bg-white px-4 py-3">
+      <div className="flex min-h-0 flex-1 flex-col">
+        <header className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-forest/10 bg-white px-4 py-3">
           <p className="text-sm text-teal">
             {auth.account?.displayName} · {auth.account?.email}
           </p>
@@ -50,7 +50,7 @@ export function RoleShell({ role }: { role: AppRole }) {
             Sign out
           </button>
         </header>
-        <main className="grid gap-6 px-4 py-6">
+        <main className="grid min-h-0 flex-1 content-start gap-4 overflow-y-auto px-4 py-4">
           <Notices />
           <Outlet />
         </main>

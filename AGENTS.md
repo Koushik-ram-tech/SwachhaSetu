@@ -4,7 +4,7 @@ Work only in `/Users/koushikram/Documents/SwachhaSetu`. Do not create a nested p
 
 ## Stage gate
 
-Stage 1 local foundation is the current baseline. Do not start Stage 2, import municipal datasets, train a model, install OR-Tools or PyTorch, create a hosted Supabase project, create AWS resources, or enable billing unless the user explicitly authorizes that step.
+Stage 2 operations are the current baseline. Do not start Stage 3, train a model, install OR-Tools or PyTorch, create a hosted Supabase project, create AWS resources, or enable billing unless the user explicitly authorizes that step. Do not treat the Ejipura text extract as a page-verified PDF import. The binary retrieval remains blocked.
 
 The authoritative end-to-end test is the 17-step demonstration in `docs/PROJECT_SPECIFICATION.md`. Later stages implement that path in order. Do not add dashboards ahead of it.
 

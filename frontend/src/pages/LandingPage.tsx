@@ -31,10 +31,9 @@ export function LandingPage() {
           ಸ್ವಚ್ಛ ಸೇತು
         </p>
         <p className="mt-6 max-w-2xl text-lg leading-relaxed">
-          SwachhaSetu studies how a ward supervisor could coordinate sanitation teams and a
-          mixed collection fleet when citizen reports change the day’s work. Stage 1 is the
-          local shell: accounts, roles, and ward boundaries. It does not plan routes or score a
-          city.
+          SwachhaSetu is a ward operations workspace for a simulated collection day: who is
+          present, which vehicles are available, and which routine tasks are waiting. It is an
+          academic study of that coordination problem. It does not plan routes or score a city.
         </p>
         <div className="mt-8 flex flex-wrap gap-3">
           <Link to="/register" className="rounded-full bg-forest px-5 py-3 text-white">
@@ -47,12 +46,12 @@ export function LandingPage() {
       </div>
       <div className="grid content-start gap-4">
         <article className="rounded-3xl bg-white p-5 shadow-sm">
-          <h2 className="font-display text-2xl text-forest">Available in this stage</h2>
+          <h2 className="font-display text-2xl text-forest">Available now</h2>
           <ul className="mt-3 grid gap-2 text-sm leading-6">
-            <li>Citizen registration and sign-in</li>
-            <li>Separate spaces for five roles</li>
-            <li>A profile name you can edit</li>
-            <li>Ward visibility limited to an assignment</li>
+            <li>Citizen registration and five separate workspaces</li>
+            <li>A simulated working day for an assigned ward</li>
+            <li>Workforce attendance, fleet availability, and routine tasks</li>
+            <li>The January 2017 Ejipura extract, with its unresolved differences left visible</li>
           </ul>
         </article>
         <article className="rounded-3xl border border-dashed border-teal/40 bg-white/70 p-5">

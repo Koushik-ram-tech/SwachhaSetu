@@ -7,6 +7,8 @@ from pydantic import BaseModel
 from app.auth import AuthError, verify_access_token
 from app.identity import names_from, rest_get
 from app.settings import Settings, get_settings
+from app.stage2.routes import register as register_stage2
+from app.stage2.routes import router as stage2_router
 
 app = FastAPI(title="SwachhaSetu API", version="0.1.0")
 settings = get_settings()
@@ -14,7 +16,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
     allow_credentials=True,
-    allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "apikey"],
 )
 
@@ -132,3 +134,7 @@ def read_ward(
         geometry_type=str(row["geometry_type"]),
         provenance=str(row["provenance"]),
     )
+
+
+register_stage2(current_user)
+app.include_router(stage2_router)

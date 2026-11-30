@@ -1,10 +1,10 @@
 # Implementation roadmap
 
-Stage 0 is documentation. Stage 1 local foundation is implemented. Stages 2 through 8 are not started.
+Stage 0 is documentation. Stage 1 local foundation and Stage 2 historical operations are implemented. Stages 3 through 8 are not started.
 
 ## Stage 1 — foundation
 
-Implemented locally on 1 December 2026. The checks below were the acceptance bar. Stage 2 has not started.
+Implemented locally on 1 December 2026. The checks below were the Stage 1 acceptance bar.
 
 Create:
 
@@ -30,7 +30,7 @@ Do not import the microplan, train a model, or call a solver in Stage 1.
 
 ## Stage 2 — historical operations
 
-Parse the Ejipura PDF if a direct download succeeds. If it still returns 403, import the audited text extract and keep `text_extract_unreconciled`. Create synthetic workers and vehicles, transfer and facility rows labelled as simulated or sourced, and routine collection and sweeping tasks. No official polygon.
+Implemented locally on 1 December 2026. The binary PDF still returned HTTP 403 and is recorded as `blocked`. The audited text extract is imported as `text_extract_unreconciled`. Simulated workers, vehicles, facilities, and routine tasks are generated per scenario. No official polygon is stored. Stage 3 has not started.
 
 ## Stage 3 — planner
 
