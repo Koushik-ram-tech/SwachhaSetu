@@ -9,7 +9,7 @@ A file is realistic for implementation only when this audit says the structured 
 | Use in implementation | Source | Decision |
 | --- | --- | --- |
 | Yes, as a flagged text extract | Ejipura January 2017 microplan text | Use 20 extracted block sheets. Keep the ward summary beside them. Do not reconcile by inventing two blocks. Re-parse the binary PDF in Stage 2 if a direct download succeeds. |
-| Yes, as the road network, later | OpenStreetMap via a cached OSMnx extract | Not downloaded in Stage 0. ODbL applies. Pilot extent only. |
+| Yes, as a local drive graph | OpenStreetMap via a BBBike extract | File `data/cache/stage3/ejipura.osm`, 16,639,745 bytes, SHA-256 `514a7fa00ed0b155e6394a86b4821d8307955e247bb212c9d86f8fa0b3717b7e`. Downloaded bounds south 12.932, west 77.613, north 12.958, east 77.642. ODbL. Not an official ward boundary. The earlier Overpass failure and the unused India extract remain historical. |
 | Yes, for the essential detector, later | TACO annotations and images whose individual licenses allow research use | Not downloaded in Stage 0. Training is Stage 5. |
 | No, not in Stage 1 | Ward 117 and Ward 147 microplans | Not retrieved. |
 | No | Ward manpower PDF and ward vehicle PDF listings | Manpower URL returned HTTP 403. Both OpenCity listings say they have no data file. |

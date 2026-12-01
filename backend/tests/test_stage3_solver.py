@@ -117,10 +117,17 @@ def test_vehicle_overload_is_infeasible_and_sync_mismatch_is_rejected() -> None:
 
 
 def test_routing_status_map() -> None:
-    assert interpret_routing_status(6, False) == "infeasible"
-    assert interpret_routing_status(4, False) == "time_limit"
-    assert interpret_routing_status(3, False) == "execution_failure"
-    assert interpret_routing_status(7, True) == "optimal"
+    from ortools.constraint_solver import routing_enums_pb2
+
+    status = routing_enums_pb2.RoutingSearchStatus
+    assert interpret_routing_status(status.ROUTING_INFEASIBLE, False) == "infeasible"
+    assert interpret_routing_status(status.ROUTING_FAIL_TIMEOUT, False) == "time_limit"
+    assert interpret_routing_status(status.ROUTING_FAIL, False) == "no_solution_found"
+    assert interpret_routing_status(status.ROUTING_INVALID, False) == "invalid_model"
+    assert interpret_routing_status(status.ROUTING_NOT_SOLVED, False) == "not_solved"
+    assert interpret_routing_status(status.ROUTING_OPTIMAL, True) == "optimal"
+    assert interpret_routing_status(status.ROUTING_SUCCESS, True) == "feasible"
+    assert interpret_routing_status(status.ROUTING_PARTIAL_SUCCESS_LOCAL_OPTIMUM_NOT_REACHED, True) == "partial_success"
 
 
 def test_baselines_use_the_same_instance_and_validator() -> None:
@@ -130,15 +137,10 @@ def test_baselines_use_the_same_instance_and_validator() -> None:
     proposed = solve(problem, time_limit_s=5)
     assert fixed.method == "baseline_a"
     assert routed.method == "baseline_b"
-    assert {fixed.validator_outcome, routed.validator_outcome, proposed.validator_outcome} <= {
-        "feasible",
-        "feasible_with_optional_unserved",
-        "mandatory_constraint_violation",
-        "infeasible_problem",
-    }
-    assert fixed.metrics["primary_distance_m"] == proposed.metrics["primary_distance_m"] or fixed.plan.unserved or proposed.plan.unserved or True
-    assert "primary_distance_m" in proposed.metrics
-    assert proposed.metrics["primary_distance_m"] != proposed.metrics["runtime_ms"]
+    assert fixed.validator_outcome == routed.validator_outcome == proposed.validator_outcome == "feasible"
+    assert fixed.metrics["primary_distance_m"] == routed.metrics["primary_distance_m"] == proposed.metrics["primary_distance_m"] == 17500
+    assert fixed.metrics["secondary_distance_m"] == routed.metrics["secondary_distance_m"] == proposed.metrics["secondary_distance_m"] == 12500
+    assert proposed.metrics["metric_version"] == 2
 
 
 def test_pilot_serves_mandatory_tasks_and_shortage_does_not_succeed() -> None:

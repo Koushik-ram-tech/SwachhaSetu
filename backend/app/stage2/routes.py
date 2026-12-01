@@ -34,6 +34,7 @@ class AttendanceUpdate(BaseModel):
 class VehicleUpdate(BaseModel):
     availability: str | None = None
     current_load: float | None = None
+    capacity: float | None = None
 
 
 def register(current_user: Any) -> None:
@@ -290,7 +291,7 @@ def register(current_user: Any) -> None:
         _require_manager(user)
         with _db(user.id) as connection:
             vehicle = connection.execute(
-                "select id, capacity, availability from public.vehicles where id = %s",
+                "select id, capacity, availability, current_load from public.vehicles where id = %s",
                 (str(vehicle_id),),
             ).fetchone()
             if vehicle is None:
@@ -309,6 +310,14 @@ def register(current_user: Any) -> None:
                     "update public.vehicles set availability = %s where id = %s",
                     (body.availability, str(vehicle_id)),
                 )
+            if body.capacity is not None:
+                if body.capacity < 0 or body.capacity < float(vehicle["current_load"]):
+                    raise HTTPException(status_code=422, detail="Capacity cannot be negative or below the current load")
+                connection.execute(
+                    "update public.vehicles set capacity = %s where id = %s",
+                    (body.capacity, str(vehicle_id)),
+                )
+                vehicle = {**vehicle, "capacity": body.capacity}
             if body.current_load is not None:
                 if body.current_load < 0 or body.current_load > float(vehicle["capacity"]):
                     raise HTTPException(status_code=422, detail="Load must sit between zero and capacity")

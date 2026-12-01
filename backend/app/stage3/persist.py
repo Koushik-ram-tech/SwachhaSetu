@@ -43,7 +43,7 @@ def run_case(connection: psycopg.Connection, user_id: str, case: str) -> dict[st
         code = "hand-checked-1"
     scenario_id = _scenario(connection, user_id, code, graph_problem)
     network_id = _network(connection, graph, case)
-    digest = _hash(graph_problem)
+    digest = live_hash(connection, scenario_id)
     connection.execute(
         """
         insert into public.scenario_input_snapshots (scenario_id, input_hash)
@@ -107,26 +107,64 @@ def _network(connection: psycopg.Connection, graph, case: str) -> str:
         """,
         (
             network_id,
-            "synthetic",
+            "OpenStreetMap via BBBike" if graph.kind == "openstreetmap" else "synthetic",
             graph.kind,
             "2026-12-01",
-            json.dumps(EXTENT),
+            json.dumps(_extent_payload(graph)),
             "directed",
             "EPSG:4326",
             len(graph.nodes),
             len(graph.edges),
-            "stage3-1",
+            "stage32-osm" if graph.kind == "openstreetmap" else "stage3-1",
             checksum,
-            "Synthetic research graph. OpenStreetMap attribution applies to the locality box only.",
-            OSM_NOTE if case != "pilot" else str(graph.meta.get("note", OSM_NOTE)),
+            str(graph.meta.get("attribution") or "Synthetic research graph. Not an official ward boundary."),
+            str(graph.meta.get("note") or OSM_NOTE),
         ),
     )
     return network_id
 
 
+def store_operational(connection, user_id: str, scenario_id: str, result: SolveResult, graph) -> dict[str, Any]:
+    network_id = _network(connection, graph, graph.kind)
+    digest = live_hash(connection, scenario_id)
+    connection.execute(
+        """
+        insert into public.scenario_input_snapshots (scenario_id, input_hash)
+        values (%s, %s)
+        on conflict (scenario_id) do update set input_hash = excluded.input_hash, updated_at = now()
+        """,
+        (scenario_id, digest),
+    )
+    return _store(connection, user_id, scenario_id, network_id, digest, result, graph)
+
+
+def _extent_payload(graph) -> dict[str, Any]:
+    payload = {
+        "south": EXTENT["south"],
+        "west": EXTENT["west"],
+        "north": EXTENT["north"],
+        "east": EXTENT["east"],
+        "label": "approximate research extent",
+    }
+    if graph.kind == "openstreetmap":
+        payload["downloaded_bounds"] = graph.meta.get("downloaded_bounds")
+        payload["research_extent_note"] = "The downloaded extract is larger. Neither box is an official ward boundary."
+    return payload
+
+
+def live_hash(connection, scenario_id: str) -> str:
+    row = connection.execute(
+        "select public.scenario_input_fingerprint(%s) as hash",
+        (scenario_id,),
+    ).fetchone()
+    return str(row["hash"])
+
+
 def _store(connection, user_id, scenario_id, network_id, digest, result: SolveResult, graph) -> dict[str, Any]:
     run_id = str(uuid4())
     plan_id = str(uuid4())
+    ward = connection.execute("select ward_id from public.scenarios where id = %s", (scenario_id,)).fetchone()
+    ward_id = str(ward["ward_id"]) if ward else EJIPURA
     payload = _public(result, graph, plan_id, run_id)
     connection.execute(
         """
@@ -138,7 +176,7 @@ def _store(connection, user_id, scenario_id, network_id, digest, result: SolveRe
         (
             run_id,
             scenario_id,
-            EJIPURA,
+            ward_id,
             result.method,
             result.solver_status,
             result.validator_outcome,
@@ -155,7 +193,7 @@ def _store(connection, user_id, scenario_id, network_id, digest, result: SolveRe
         insert into public.operational_plans (id, run_id, scenario_id, ward_id, status, input_hash)
         values (%s, %s, %s, %s, 'proposed', %s)
         """,
-        (plan_id, run_id, scenario_id, EJIPURA, digest),
+        (plan_id, run_id, scenario_id, ward_id, digest),
     )
     for row in result.plan.assignments:
         connection.execute(
@@ -195,8 +233,9 @@ def _store(connection, user_id, scenario_id, network_id, digest, result: SolveRe
             """
             insert into public.plan_secondary (
               plan_id, vehicle_id, source_vehicle_id, stream, quantity_kg, available_min,
-              start_min, end_min, origin_node, destination_node
-            ) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+              start_min, end_min, origin_node, destination_node,
+              reposition_from, reposition_minutes, reposition_distance_m
+            ) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             """,
             (
                 plan_id,
@@ -209,6 +248,9 @@ def _store(connection, user_id, scenario_id, network_id, digest, result: SolveRe
                 move.end_min,
                 move.origin_node,
                 move.destination_node,
+                move.reposition_from,
+                move.reposition_minutes,
+                move.reposition_distance_m,
             ),
         )
     for item in result.plan.unserved:
@@ -245,7 +287,8 @@ def _public(result: SolveResult, graph, plan_id: str, run_id: str) -> dict[str, 
             "edge_count": len(graph.edges),
             "checksum": graph.checksum(),
             "extent": EXTENT,
-            "attribution": "Synthetic graph. Not an official ward boundary.",
+            "attribution": str(graph.meta.get("attribution") or "Synthetic graph. Not an official ward boundary."),
+            "downloaded_bounds": graph.meta.get("downloaded_bounds"),
         },
     }
 

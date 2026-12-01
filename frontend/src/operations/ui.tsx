@@ -4,9 +4,9 @@ import { api } from "../lib/api.ts"
 import type { ScenarioRow } from "./useScenario.ts"
 
 export function StatusPill({ value }: { value: string }) {
-  const calm = value === "present" || value === "available" || value === "generated" || value === "planned"
-  const warn = value === "absent" || value === "unavailable" || value === "blocked" || value === "unresolved"
-  const tone = calm ? "bg-mint text-forest" : warn ? "bg-red-50 text-alert" : "bg-amber/15 text-amber"
+  const calm = value === "present" || value === "available" || value === "generated" || value === "planned" || value === "feasible"
+  const warn = value === "absent" || value === "unavailable" || value === "blocked" || value === "unresolved" || value === "infeasible_problem"
+  const tone = calm ? "bg-mint text-forest" : warn ? "bg-alert/10 text-alert" : "bg-amber/15 text-amber"
   return <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${tone}`}>{value}</span>
 }
 
@@ -75,12 +75,12 @@ export function ScenarioControls({
   }
 
   return (
-    <section className="grid gap-3 rounded-2xl bg-white p-4">
+    <section className="surface grid gap-3 p-4">
       <div className="flex flex-wrap items-end gap-3">
         <label className="grid gap-1 text-sm">
           Simulated day
           <select
-            className="min-w-56 rounded-xl border border-forest/20 bg-paper px-3 py-2"
+            className="w-full min-w-0 max-w-full rounded-xl border border-forest/20 bg-paper px-3 py-2 sm:min-w-56"
             value={scenarioId}
             onChange={(event) => onChoose(event.target.value)}
           >
@@ -108,7 +108,7 @@ export function ScenarioControls({
             Random seed
             <input className="rounded-xl border border-forest/20 px-3 py-2" inputMode="numeric" value={seed} onChange={(event) => setSeed(event.target.value)} />
           </label>
-          <button className="w-fit rounded-full bg-forest px-4 py-2 text-sm text-white disabled:opacity-60 sm:col-span-2" disabled={busy} type="submit">
+          <button className="btn btn-primary w-fit disabled:opacity-60 sm:col-span-2" disabled={busy} type="submit">
             Start simulated day
           </button>
         </form>

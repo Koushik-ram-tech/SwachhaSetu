@@ -68,6 +68,7 @@ def assign_field_workers(
     problem: Problem,
     crews: list[tuple[str, str, str]],
     time_limit_s: float,
+    booked: list[Assignment] | None = None,
 ) -> tuple[str, list[Assignment], list[tuple[str, str]]]:
     """CP-SAT assignment of sanitation workers. Supervisors and vehicle crews are excluded."""
 
@@ -77,7 +78,7 @@ def assign_field_workers(
         for worker in problem.workers
         if worker.available and worker.role == "pourakarmika" and worker.id not in busy
     ]
-    tasks = [task for task in problem.tasks if task.kind in {"sweep", "cleanup"}]
+    tasks = [task for task in problem.tasks if task.kind in {"sweep", "cleanup"} and not task.vehicle_category]
     if not tasks:
         return "feasible", [], []
     model = cp_model.CpModel()
@@ -109,6 +110,23 @@ def assign_field_workers(
             model.add(do_task[task.id] == 1)
         model.add(sum(chosen) == task.team_size).only_enforce_if(do_task[task.id])
         model.add(sum(chosen) == 0).only_enforce_if(do_task[task.id].negated())
+    nodes = {task.id: task.node_id for task in problem.tasks}
+    for row in booked or []:
+        if row.worker_id not in intervals or row.end_min <= row.start_min:
+            continue
+        intervals[row.worker_id].append(
+            model.new_fixed_size_interval_var(row.start_min, row.end_min - row.start_min, f"booked-{row.worker_id}-{row.task_id}")
+        )
+        node = nodes.get(row.task_id)
+        if node is None:
+            continue
+        for task in tasks:
+            if (row.worker_id, task.id) not in present:
+                continue
+            before = model.new_bool_var(f"book-{row.worker_id}-{task.id}")
+            chosen = present[(row.worker_id, task.id)]
+            model.add(starts[(row.worker_id, task.id)] >= row.end_min + _travel_minutes(problem, node, task.node_id)).only_enforce_if([chosen, before])
+            model.add(ends[(row.worker_id, task.id)] + _travel_minutes(problem, task.node_id, node) <= row.start_min).only_enforce_if([chosen, before.negated()])
     for worker in workers:
         if intervals[worker.id]:
             model.add_no_overlap(intervals[worker.id])

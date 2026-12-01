@@ -77,6 +77,12 @@ Solver status:
 - `time_limit` — the solver stopped on the budget without a proved result
 - `unknown` — the solver returned an indeterminate status
 - `execution_failure` — the process raised an error, crashed, or returned no status
+- `no_solution_found` — OR-Tools `ROUTING_FAIL`. The search stopped without a solution. This is not a proof of infeasibility and not an execution exception.
+- `invalid_model` — OR-Tools `ROUTING_INVALID`.
+- `not_solved` — OR-Tools `ROUTING_NOT_SOLVED`.
+- `partial_success` — OR-Tools `ROUTING_PARTIAL_SUCCESS_LOCAL_OPTIMUM_NOT_REACHED` when a solution exists.
+
+The raw routing enum is kept separate from the application outcome. `no_coordinated_solution` means one sequential step failed to find a plan inside its budget. It is not a proof that every coordinated plan is impossible, and it cannot be approved. A feasible incumbent found before a time limit still goes through the independent validator. Proven `infeasible_problem` is used when the model has an established contradiction, such as no compatible vehicle, or when `ROUTING_INFEASIBLE` is returned for a call that already included every compatible vehicle.
 
 `execution_failure` is not mathematical infeasibility. The validator does not convert it into `infeasible_problem`.
 
@@ -175,6 +181,18 @@ Duplicate filtering is on or off for every method in an ablation. It is not left
 
 ## What Stage 3 implemented
 
-The code follows the sequential order in this document: crews, field workers, primary routes, secondary hauls, then the independent validator. CP-SAT makes the crew and field decisions. The routing solver makes the stop order. A further CP-SAT model assigns each unloaded stream to a compactor. The three are not one joint model, so a feasible coordinated plan is not called optimal.
+The Stage 3 code assigned crews, field workers, primary routes, and then secondary hauls. Baseline A could not use the printed block-to-auto assignment. Only two auto-tipper plates were retained, so Baseline A is a documented synthetic identifier order. Baseline D was not implemented.
 
-Baseline A could not use the printed block-to-auto assignment. Only two auto-tipper plates were retained, so the implemented Baseline A is a documented synthetic identifier order. It still has to pass the same validator. Baseline D was not implemented.
+## Stage 3.1 coordination
+
+The implemented order is now: form crews, route each waste stream, insert each vehicle-required cleanup into a compatible route, assign the remaining sweeps around those booked intervals, then schedule compactor trips from the vehicle's current location. This is still sequential. It is not a claim of joint optimality.
+
+A cleanup that needs sanitation workers and a vehicle is given one service interval. The assigned pourakarmikas and the vehicle cover that whole interval. The cleanup is a real stop, and its demand enters the load and the secondary mass balance. An optional cleanup that lacks workers is listed as unserved. A mandatory cleanup with no compatible vehicle, or with workers and a vehicle that cannot share the interval, makes the result `infeasible_problem`.
+
+Consecutive compactor trips start from the previous ending location. Empty repositioning is stored on the waste move as `reposition_from`, minutes, and metres. The vehicle returns after the last trip only when the scenario sets `require_compactor_return`. A missing path does not teleport the vehicle. A load that cannot move inside the shift is deferred when the haul is optional, and it makes a mandatory haul `infeasible_problem`.
+
+`worker_scheduled_utilization` remains the older field-service ratio. It is not overall workforce utilization. Metric version 2 adds role-specific service, travel, crew-duty, scheduled-duty, and imbalance figures. Driver and helper travel that already sits inside a crew interval is not added again. Supervisors are excluded from these ratios. `secondary_distance_m` remains the loaded haul. `secondary_distance_with_reposition_m` adds the empty legs.
+
+A supervisor can prepare and solve a stored Stage 2 scenario. Preparation writes `optimization_demands` and grid locations. It does not write `collection_tasks.estimated_quantity` and it does not delete tasks. Primary unloading and secondary transport rows are held out of the routed set because the solver creates those movements itself; the original rows stay in the database. Benchmarks stay on their own endpoint.
+
+Stage 3.2 keeps those synthetic graphs for regression tests. A scenario marked `road_network: openstreetmap` uses the local BBBike extract. The matrix is the directed road distance and estimated travel time among the selected nodes only. Straight-line distance is not used as the travel cost. Turn restrictions in the extract are counted and not enforced.

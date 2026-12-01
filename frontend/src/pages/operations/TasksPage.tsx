@@ -65,8 +65,8 @@ function TaskTable({ scenarioId }: { scenarioId: string }) {
       {rows.length === 0 ? (
         <p className="text-sm text-teal">This scenario has no routine tasks. Reset days stay empty until they are generated again.</p>
       ) : (
-        <div className="overflow-x-auto rounded-2xl bg-white">
-          <table className="w-full min-w-[48rem] text-left text-sm">
+        <div className="surface app-table-wrap">
+          <table className="app-table min-w-[48rem]">
             <caption className="px-4 py-3 text-left text-xs uppercase tracking-wide text-teal">
               Routine tasks generated for the selected scenario
             </caption>
@@ -82,22 +82,22 @@ function TaskTable({ scenarioId }: { scenarioId: string }) {
             <tbody>
               {rows.map((row) => (
                 <tr key={row.id} className="border-t border-forest/10">
-                  <td className="px-3 py-2">
+                  <td className="px-3 py-2" data-label="Task">
                     <span className="block font-semibold">{row.category}</span>
                     <span className="text-xs text-teal">{row.task_key} · {row.provenance}</span>
                   </td>
-                  <td className="px-3 py-2">
+                  <td className="px-3 py-2" data-label="Block">
                     {row.block_code ?? "Ward task"}
                     {row.geometry_missing ? <span className="block text-xs text-teal">No geometry</span> : null}
                   </td>
-                  <td className="px-3 py-2">
+                  <td className="px-3 py-2" data-label="Window">
                     {row.duration_minutes} min
                     <span className="block text-xs text-teal">{row.waste_stream ?? "No stream"}</span>
                   </td>
-                  <td className="px-3 py-2">
+                  <td className="px-3 py-2" data-label="Class">
                     <StatusPill value={row.mandatory ? "mandatory" : "optional"} />
                   </td>
-                  <td className="px-3 py-2">{row.estimated_quantity === null ? "Not estimated" : row.estimated_quantity}</td>
+                  <td className="px-3 py-2" data-label="Quantity">{row.estimated_quantity === null ? "Not estimated" : row.estimated_quantity}</td>
                 </tr>
               ))}
             </tbody>

@@ -52,18 +52,21 @@ export function DatasetsPage() {
 
   return (
     <section className="grid gap-4">
-      <h1 className="text-3xl text-forest">Dataset management</h1>
-      <p className="max-w-3xl text-sm text-teal">
-        The Ejipura January 2017 text extract can be imported again. A repeated import updates the same records.
-        The original PDF remains a blocked retrieval. This screen does not treat that block as a successful import.
-      </p>
-      <button className="w-fit rounded-full bg-forest px-4 py-2 text-sm text-white disabled:opacity-60" disabled={busy} type="button" onClick={() => void rerun()}>
+      <div>
+        <p className="app-page-kicker">Administration</p>
+        <h1 className="app-page-title">Dataset management</h1>
+        <p className="app-page-lead">
+          The Ejipura January 2017 text extract can be imported again. A repeated import updates the same records.
+          The original PDF remains a blocked retrieval. This screen does not treat that block as a successful import.
+        </p>
+      </div>
+      <button className="btn btn-primary w-fit disabled:opacity-60" disabled={busy} type="button" onClick={() => void rerun()}>
         Import Ejipura 2017 extract
       </button>
       {error ? <Message tone="error">{error}</Message> : null}
       {notice ? <Message tone="ok">{notice}</Message> : null}
-      <div className="overflow-x-auto rounded-2xl bg-white">
-        <table className="w-full text-left text-sm">
+      <div className="surface app-table-wrap">
+        <table className="app-table">
           <caption className="px-4 py-3 text-left text-xs uppercase tracking-wide text-teal">Recent import runs</caption>
           <thead className="text-xs uppercase tracking-wide text-teal">
             <tr>

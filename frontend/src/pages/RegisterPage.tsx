@@ -3,6 +3,7 @@ import type { FormEvent } from "react"
 import { Link, useNavigate } from "react-router-dom"
 import { useAuth } from "../auth/useAuth.ts"
 import { homePath } from "../auth/types.ts"
+import { LiveOrb } from "../brand/live-orb.tsx"
 
 export function RegisterPage() {
   const auth = useAuth()
@@ -10,6 +11,7 @@ export function RegisterPage() {
   const [displayName, setDisplayName] = useState("")
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
+  const [show, setShow] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
 
@@ -40,56 +42,60 @@ export function RegisterPage() {
   }
 
   return (
-    <section className="mx-auto w-full max-w-md rounded-3xl bg-white p-6 shadow-sm">
-      <h1 className="font-display text-4xl text-forest">Register</h1>
-      <p className="mt-2 text-sm leading-6">
-        This creates a citizen account only. Supervisor, worker, driver, and administrator
-        access is assigned in the local database, not from this form.
-      </p>
-      <form className="mt-6 grid gap-4" onSubmit={(event) => void onSubmit(event)} noValidate>
-        <label className="grid gap-1 text-sm">
-          Name
-          <input
-            className="rounded-xl border border-forest/20 px-3 py-2"
-            value={displayName}
-            onChange={(event) => setDisplayName(event.target.value)}
-          />
-        </label>
-        <label className="grid gap-1 text-sm">
-          Email
-          <input
-            className="rounded-xl border border-forest/20 px-3 py-2"
-            autoComplete="email"
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-          />
-        </label>
-        <label className="grid gap-1 text-sm">
-          Password
-          <input
-            className="rounded-xl border border-forest/20 px-3 py-2"
-            type="password"
-            autoComplete="new-password"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-          />
-        </label>
-        {error ? (
-          <p className="text-sm text-alert" role="alert">
-            {error}
-          </p>
-        ) : null}
-        <button
-          className="rounded-full bg-forest px-4 py-3 text-white disabled:opacity-60"
-          disabled={pending}
-          type="submit"
-        >
-          {pending ? "Creating the account…" : "Create citizen account"}
-        </button>
-      </form>
-      <p className="mt-4 text-sm">
-        Already registered? <Link to="/sign-in">Sign in</Link>
-      </p>
+    <section className="auth-stage">
+      <div className="max-w-sm">
+        <LiveOrb size={84} interactive />
+        <p className="mt-6 text-sm font-semibold text-amber">For citizens</p>
+        <p className="mt-3 text-4xl text-forest">Create your account in one step.</p>
+        <p className="mt-3 text-teal">You can return later to see your profile. Reporting is not open yet.</p>
+      </div>
+      <div className="surface p-6 sm:p-8">
+        <h1 className="text-4xl text-forest">Register</h1>
+        <p className="mt-2 text-sm leading-6">
+          This creates a citizen account only. Supervisor, worker, driver, and administrator access is assigned in the local
+          database, not from this form.
+        </p>
+        <form className="mt-6 grid gap-4" onSubmit={(event) => void onSubmit(event)} noValidate>
+          <label className="grid gap-1 text-sm">
+            Name
+            <input value={displayName} onChange={(event) => setDisplayName(event.target.value)} />
+          </label>
+          <label className="grid gap-1 text-sm">
+            Email
+            <input autoComplete="email" value={email} onChange={(event) => setEmail(event.target.value)} />
+          </label>
+          <div className="grid gap-1 text-sm">
+            <label htmlFor="register-password">Password</label>
+            <span className="flex gap-2">
+              <input
+                id="register-password"
+                className="min-w-0 flex-1"
+                type={show ? "text" : "password"}
+                autoComplete="new-password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+              />
+              <button type="button" className="btn btn-line px-3" onClick={() => setShow((v) => !v)} aria-controls="register-password">
+                {show ? "Hide" : "Show"}
+              </button>
+            </span>
+          </div>
+          {error ? (
+            <p className="text-sm text-alert" role="alert">
+              {error}
+            </p>
+          ) : null}
+          <button className="btn btn-primary disabled:opacity-60" disabled={pending} type="submit">
+            {pending ? "Creating the account…" : "Create citizen account"}
+          </button>
+        </form>
+        <p className="mt-4 text-sm">
+          Already registered?{" "}
+          <Link to="/sign-in" className="font-semibold text-forest">
+            Sign in
+          </Link>
+        </p>
+      </div>
     </section>
   )
 }

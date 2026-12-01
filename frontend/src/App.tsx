@@ -18,15 +18,19 @@ import { PlannerPage } from "./pages/operations/PlannerPage.tsx"
 import { ProvenancePage } from "./pages/operations/ProvenancePage.tsx"
 import { TasksPage } from "./pages/operations/TasksPage.tsx"
 import { WorkforcePage } from "./pages/operations/WorkforcePage.tsx"
+import { ReportWastePage } from "./pages/ReportWastePage.tsx"
 import { RoleHomePage } from "./pages/RoleHomePage.tsx"
 import { SignInPage } from "./pages/SignInPage.tsx"
 import { UnauthorizedPage } from "./pages/UnauthorizedPage.tsx"
+import { ThemeProvider } from "./theme/ThemeContext.tsx"
+import { ReferencePreview } from "./pages/ReferencePreview.tsx"
 
 export function AppRoutes() {
   return (
     <Routes>
+      <Route index element={<LandingPage />} />
+      <Route path="__reference" element={<ReferencePreview />} />
       <Route element={<PublicLayout />}>
-        <Route index element={<LandingPage />} />
         <Route path="about" element={<AboutPage />} />
         <Route path="sign-in" element={<SignInPage />} />
         <Route path="register" element={<RegisterPage />} />
@@ -36,15 +40,7 @@ export function AppRoutes() {
       <Route path="app/citizen" element={<RequireRole role="citizen" />}>
         <Route element={<RoleShell role="citizen" />}>
           <Route index element={<RoleHomePage role="citizen" />} />
-          <Route
-            path="report"
-            element={
-              <PlannedState
-                title="Report waste"
-                detail="Photograph upload, location, and an advisory litter detector arrive in a later stage."
-              />
-            }
-          />
+          <Route path="report" element={<ReportWastePage />} />
           <Route
             path="complaints"
             element={
@@ -117,9 +113,11 @@ export function AppRoutes() {
 export default function App() {
   return (
     <BrowserRouter>
-      <AuthProvider>
-        <AppRoutes />
-      </AuthProvider>
+      <ThemeProvider>
+        <AuthProvider>
+          <AppRoutes />
+        </AuthProvider>
+      </ThemeProvider>
     </BrowserRouter>
   )
 }

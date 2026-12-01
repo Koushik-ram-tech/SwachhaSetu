@@ -31,8 +31,9 @@ export function ProfilePage() {
   }
 
   return (
-    <section className="max-w-xl rounded-3xl bg-white p-6">
-      <h1 className="font-display text-4xl text-forest">Profile</h1>
+    <section className="surface max-w-xl p-6">
+      <p className="app-page-kicker">Account</p>
+      <h1 className="app-page-title">Profile</h1>
       <p className="mt-2 text-sm text-teal">{auth.account?.email}</p>
       <p className="mt-4 text-sm">
         Role: {auth.account?.roles.map((role) => roleLabel(role)).join(", ")}
@@ -56,11 +57,7 @@ export function ProfilePage() {
             {message}
           </p>
         ) : null}
-        <button
-          className="w-fit rounded-full bg-teal px-4 py-2 text-white disabled:opacity-60"
-          disabled={pending}
-          type="submit"
-        >
+        <button className="btn btn-primary w-fit disabled:opacity-60" disabled={pending} type="submit">
           {pending ? "Saving…" : "Save name"}
         </button>
       </form>

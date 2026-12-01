@@ -84,4 +84,6 @@ Audit rows and plan versions are kept for the research record. Raw images follow
 - `optimization_runs` and `operational_plans`: solver status stays separate from the validator outcome. At most one plan per scenario has status `approved`.
 - `plan_assignments`, `plan_stops`, `plan_secondary`, `plan_unserved`, `plan_violations`, `plan_approvals`.
 
-Large graphs stay out of these rows. The hand-checked graph has 7 nodes and 9 edges. The research grid has 16 nodes and 42 edges. Approval is the function `approve_operational_plan`, which rejects an invalid outcome and a stale hash.
+Large graphs stay out of these rows. The hand-checked graph has 7 nodes and 9 edges. The research grid has 16 nodes and 42 edges.
+
+Stage 3.1 migration `20261202023000_stage31_inputs.sql` adds `reposition_from`, `reposition_minutes`, and `reposition_distance_m` to `plan_secondary`, and `task_key` to `operational_locations`. `scenario_input_fingerprint` hashes workers, attendance, shifts, vehicle availability, capacity, current load, crews, facility availability, demands, task identity, locations, and requirements. `approve_operational_plan` compares the plan with that live fingerprint. Triggers refresh the stored snapshot when those rows change. `collection_tasks.estimated_quantity` remains null.

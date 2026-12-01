@@ -27,3 +27,11 @@ Individual worker identities, shifts, daily attendance, absences, vehicle capaci
 The 20 extracted Ejipura block household counts and auto-tipper identifiers may calibrate how many simulated blocks and vehicles exist. They do not certify that those vehicles operated on any later date.
 
 Stage 3 adds another simulated layer. Collection-task locations on the research grid are `synthetic_simulation`. A label such as `block-01` is a research association with the extracted block code, not a verified point inside a block polygon. The 100 kg demand is assumption `stage3-pilot-1`, not a conversion from household counts. The road graph kind is `synthetic_hand_checked` or `synthetic_research_grid`.
+
+Stage 3.2 uses the manually downloaded BBBike extract at `data/cache/stage3/ejipura.osm`. The file is gitignored. Road geometry and connectivity are OpenStreetMap. Travel time is estimated at 30 km/h unless a way has a plain numeric km/h maxspeed. Nine ways in this extract had such a value. Collection locations, workforce, vehicles, and demand remain simulated. The research extent and the larger downloaded bounds are both kept. OpenStreetMap tiles are still only a background. From `backend`, repeat the import with:
+
+```text
+.venv/bin/python -c "from app.stage3.osm_import import graph_from_osm_file; from pathlib import Path; g=graph_from_osm_file(Path('../data/cache/stage3/ejipura.osm')); print(g.kind, len(g.nodes), len(g.edges), g.checksum(), g.meta)"
+```
+
+That command does not contact a server. To obtain the file, open https://extract.bbbike.org/, draw the box south 12.9352450, west 77.6174776, north 12.9552450, east 77.6374776, and choose OSM XML. The site asks for an email address. This project did not submit one. Do not download the full India Geofabrik extract for this study box.

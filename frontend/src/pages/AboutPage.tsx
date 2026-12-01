@@ -1,31 +1,37 @@
 export function AboutPage() {
   return (
-    <article className="max-w-3xl">
-      <h1 className="font-display text-5xl text-forest">About this prototype</h1>
-      <p className="mt-4 text-lg leading-relaxed">
-        SwachhaSetu is an MCA research prototype about verification-aware coordination of
-        sanitation workers and heterogeneous collection vehicles. The pilot area under study is
-        historical Ejipura, Ward 148. Its 2017 microplan text is unresolved and is not loaded
-        in this stage.
-      </p>
-      <h2 className="mt-8 font-display text-3xl text-forest">What you can do now</h2>
-      <p className="mt-3 leading-relaxed">
-        Create a citizen account, or sign in with a local development role. Each role has its
-        own navigation. Signing in does not grant a second role, and registration always creates
-        a citizen.
-      </p>
-      <h2 className="mt-8 font-display text-3xl text-forest">What this stage refuses to show</h2>
-      <p className="mt-3 leading-relaxed">
-        There is no live municipal feed, no official ward polygon, and no performance dashboard.
-        Household counts, vehicle registrations, and cleanup totals from the historical extract
-        stay in the research notes until a later import says where each figure came from.
-      </p>
-      <h2 className="mt-8 font-display text-3xl text-forest">Where it runs</h2>
-      <p className="mt-3 leading-relaxed">
-        This copy runs on your machine. A later stage may place the web and API containers on
-        AWS and keep the database on hosted Supabase. That deployment has not been created, and
-        this screen is not connected to a cloud account.
-      </p>
+    <article className="mx-auto grid max-w-3xl gap-8 px-5 py-12">
+      <header>
+        <p className="text-sm font-semibold text-amber">How it works</p>
+        <h1 className="mt-3 text-5xl text-forest">A quieter way to coordinate a collection day.</h1>
+        <p className="mt-4 text-lg leading-relaxed text-teal">
+          SwachhaSetu connects a citizen account, a ward team, the vehicles they share, and the
+          tasks waiting for that day. The study area is historical Ejipura, Ward 148.
+        </p>
+      </header>
+      <section className="grid gap-3 sm:grid-cols-3">
+        <Step n="1" title="Sign in" detail="Citizens register here. Other roles use an account that was already assigned." />
+        <Step n="2" title="Check the day" detail="A supervisor sees who is present, which vehicles are free, and which tasks are waiting." />
+        <Step n="3" title="Review a plan" detail="The route planner proposes a simulated plan. A person approves it. It is not dispatched." />
+      </section>
+      <section className="surface p-5">
+        <h2 className="text-2xl text-forest">What stays out of this product</h2>
+        <p className="mt-3 leading-relaxed text-teal">
+          There is no live municipal feed and no official ward boundary. Complaint photos,
+          disruption recovery, and a litter detector are planned and are not available yet.
+          This copy runs on your machine. It is not connected to a cloud account.
+        </p>
+      </section>
     </article>
+  )
+}
+
+function Step({ n, title, detail }: { n: string; title: string; detail: string }) {
+  return (
+    <section className="surface p-4">
+      <p className="text-sm font-semibold text-amber">{n}</p>
+      <h2 className="mt-2 text-xl text-forest">{title}</h2>
+      <p className="mt-2 text-sm leading-6 text-teal">{detail}</p>
+    </section>
   )
 }

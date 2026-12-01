@@ -1,0 +1,5 @@
+.ss-orb{display:inline-grid;place-items:center;flex:none;line-height:0;transform-origin:50% 60%;transition:transform .18s cubic-bezier(.2,.8,.2,1);user-select:none}
+.ss-orb svg{display:block;overflow:visible}
+.ss-orb.is-press{transform:scale(.9)}
+.ss-brand{display:inline-flex;align-items:center;gap:8px;min-width:0}
+.ss-wordmark{font-weight:600;letter-spacing:-.03em;white-space:nowrap}

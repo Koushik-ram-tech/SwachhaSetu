@@ -5,7 +5,11 @@ import psycopg
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.stage2.db import DatabaseUnavailable, connection_as
-from app.stage3.persist import run_case
+from app.stage3.adapt import build_problem, ensure_road_demo, ensure_sync_demo, prepare_scenario, readiness
+from app.stage3.graph import leg_coordinates
+from app.stage3.osm_import import load_ejipura_graph
+from app.stage3.persist import run_case, store_operational
+from app.stage3.solve import solve
 
 router = APIRouter()
 CASES = {"hand-checked", "infeasible", "pilot", "shortage"}
@@ -22,6 +26,60 @@ def register(current_user: Any) -> None:
                 return run_case(connection, user.id, case)
             except psycopg.Error as exc:
                 _raise_db(exc)
+
+    @router.post("/optimization/road-demo", status_code=201)
+    def road_demo(user=Depends(current_user)) -> dict[str, str]:
+        _require_manager(user)
+        with _db(user.id) as connection:
+            try:
+                return ensure_road_demo(connection, user.id)
+            except ValueError as exc:
+                raise HTTPException(status_code=422, detail=str(exc)) from exc
+            except psycopg.Error as exc:
+                _raise_db(exc)
+
+    @router.post("/optimization/operational-demo", status_code=201)
+    def operational_demo(user=Depends(current_user)) -> dict[str, str]:
+        _require_manager(user)
+        with _db(user.id) as connection:
+            try:
+                return ensure_sync_demo(connection, user.id)
+            except psycopg.Error as exc:
+                _raise_db(exc)
+
+    @router.get("/optimization/scenarios/{scenario_id}/readiness")
+    def scenario_readiness(scenario_id: UUID, user=Depends(current_user)) -> dict[str, Any]:
+        _require_manager(user)
+        with _db(user.id) as connection:
+            return readiness(connection, str(scenario_id))
+
+    @router.post("/optimization/scenarios/{scenario_id}/prepare")
+    def scenario_prepare(scenario_id: UUID, user=Depends(current_user)) -> dict[str, Any]:
+        _require_manager(user)
+        with _db(user.id) as connection:
+            try:
+                return prepare_scenario(connection, str(scenario_id))
+            except psycopg.Error as exc:
+                _raise_db(exc)
+
+    @router.post("/optimization/scenarios/{scenario_id}/solve")
+    def scenario_solve(scenario_id: UUID, user=Depends(current_user)) -> dict[str, Any]:
+        _require_manager(user)
+        with _db(user.id) as connection:
+            errors, problem, graph = build_problem(connection, str(scenario_id))
+            if errors or problem is None or graph is None:
+                raise HTTPException(status_code=422, detail={"ready": False, "errors": errors})
+            try:
+                result = solve(problem, time_limit_s=8)
+                stored = store_operational(connection, user.id, str(scenario_id), result, graph)
+            except psycopg.Error as exc:
+                _raise_db(exc)
+            stored["input_summary"] = {
+                "workers": [{"id": worker.id, "available": worker.available, "role": worker.role} for worker in problem.workers],
+                "vehicles": [{"id": vehicle.id, "available": vehicle.available, "capacity_kg": vehicle.capacity_kg} for vehicle in problem.vehicles],
+                "tasks": [task.id for task in problem.tasks],
+            }
+            return stored
 
     @router.get("/optimization/scenarios/{scenario_id}/runs")
     def runs(scenario_id: UUID, user=Depends(current_user)) -> list[dict[str, Any]]:
@@ -75,7 +133,7 @@ def register(current_user: Any) -> None:
             secondary = connection.execute(
                 """
                 select vehicle_id, source_vehicle_id, stream, quantity_kg, available_min, start_min, end_min,
-                       origin_node, destination_node
+                       origin_node, destination_node, reposition_from, reposition_minutes, reposition_distance_m
                 from public.plan_secondary where plan_id = %s order by start_min
                 """,
                 (str(plan_id),),
@@ -88,12 +146,19 @@ def register(current_user: Any) -> None:
                 "select code, detail from public.plan_violations where plan_id = %s",
                 (str(plan_id),),
             ).fetchall()
+            current = connection.execute(
+                "select public.scenario_input_fingerprint(%s) as hash",
+                (plan["scenario_id"],),
+            ).fetchone()
         body = _jsonable(plan)
+        body["current_input_hash"] = current["hash"] if current else None
+        body["stale"] = body.get("input_hash") != body["current_input_hash"]
         body["assignments"] = [_jsonable(row) for row in assignments]
         body["stops"] = [_jsonable(row) for row in stops]
         body["secondary"] = [_jsonable(row) for row in secondary]
         body["unserved"] = [_jsonable(row) for row in unserved]
         body["violations"] = [_jsonable(row) for row in violations]
+        body["route_legs"] = _route_legs(body.get("network_kind"), stops, secondary)
         return body
 
     @router.post("/optimization/plans/{plan_id}/approve")
@@ -105,6 +170,34 @@ def register(current_user: Any) -> None:
             except psycopg.Error as exc:
                 _raise_db(exc)
         return {"status": "approved"}
+
+
+def _route_legs(kind: str | None, stops, secondary) -> list[dict[str, Any]]:
+    if kind != "openstreetmap":
+        return []
+    try:
+        graph = load_ejipura_graph()
+    except FileNotFoundError:
+        return []
+    legs: list[dict[str, Any]] = []
+    grouped: dict[str, list] = {}
+    for stop in stops:
+        grouped.setdefault(stop["vehicle_id"], []).append(stop)
+    for vehicle, group in grouped.items():
+        ordered = sorted(group, key=lambda item: item["sequence"])
+        for left, right in zip(ordered, ordered[1:]):
+            coords = leg_coordinates(graph, left["node_id"], right["node_id"])
+            if coords and len(coords) >= 2:
+                legs.append({"vehicle_id": vehicle, "label": f"{left['kind']} to {right['kind']}", "coordinates": coords})
+    for move in secondary:
+        if move["reposition_from"] and move["reposition_from"] != move["origin_node"]:
+            coords = leg_coordinates(graph, move["reposition_from"], move["origin_node"])
+            if coords and len(coords) >= 2:
+                legs.append({"vehicle_id": move["vehicle_id"], "label": "reposition", "coordinates": coords})
+        coords = leg_coordinates(graph, move["origin_node"], move["destination_node"])
+        if coords and len(coords) >= 2:
+            legs.append({"vehicle_id": move["vehicle_id"], "label": "loaded haul", "coordinates": coords})
+    return legs
 
 
 def _require_viewer(user: Any) -> None:

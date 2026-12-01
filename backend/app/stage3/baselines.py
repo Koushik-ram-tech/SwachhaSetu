@@ -3,7 +3,7 @@ from __future__ import annotations
 from app.stage3.metrics import metrics_for
 from app.stage3.model import Assignment, Plan, Problem, SolveResult, Stop, Unserved, Vehicle
 from app.stage3.routing import route_stream
-from app.stage3.secondary import schedule_secondary
+from app.stage3.secondary import compactor_duty, schedule_secondary
 from app.stage3.model import SecondaryMove
 from app.stage3.solve import _crew_assignments, _finish, _fleet_for_streams, _recompute_loads, _without_empty
 from app.stage3.validate import validate
@@ -36,7 +36,7 @@ def baseline_b(problem: Problem) -> SolveResult:
     _recompute_loads(problem, stops)
     secondary_status, moves, missed_loads = schedule_secondary(problem, stops, crews, 2.0)
     plan = Plan(
-        assignments=[row for row in fixed.assignments if row.kind == "field"] + _crew_assignments(stops, crews),
+        assignments=[row for row in fixed.assignments if row.kind == "field"] + _crew_assignments(stops, crews) + compactor_duty(problem, moves, crews),
         stops=stops,
         secondary=moves,
         unserved=unserved + [Unserved(task_id, reason) for task_id, reason in missed_loads],
@@ -52,12 +52,13 @@ def _fixed_plan(problem: Problem) -> Plan:
 
     workers = [worker for worker in problem.workers if worker.available and worker.role == "pourakarmika"]
     free_at = {worker.id: worker.release_min for worker in workers}
+    last_node = {worker.id: problem.depot_node for worker in workers}
     assignments = []
     unserved = []
     for task in sorted((task for task in problem.tasks if task.kind in {"sweep", "cleanup"}), key=lambda item: item.id):
         chosen = []
         for worker in workers:
-            hop = problem.matrix.get((problem.depot_node, task.node_id))
+            hop = problem.matrix.get((last_node[worker.id], task.node_id))
             if hop is None:
                 continue
             start = max(task.window_start, worker.shift_start, free_at[worker.id] + hop.minutes)
@@ -71,12 +72,12 @@ def _fixed_plan(problem: Problem) -> Plan:
             continue
         start = max(max(worker.release_min for worker in chosen), task.window_start)
         # Recompute a common start.
-        hop = problem.matrix[(problem.depot_node, task.node_id)]
-        start = max(task.window_start, max(free_at[worker.id] + hop.minutes for worker in chosen))
+        start = max(task.window_start, max(free_at[worker.id] + problem.matrix[(last_node[worker.id], task.node_id)].minutes for worker in chosen))
         end = start + task.service_min
         for worker in chosen:
             assignments.append(Assignment(worker.id, task.id, start, end, "field"))
             free_at[worker.id] = end
+            last_node[worker.id] = task.node_id
     vehicles = [vehicle for vehicle in problem.vehicles if vehicle.available and vehicle.category == "auto_tipper"]
     stops = []
     loads: dict[str, int] = {}
@@ -102,6 +103,7 @@ def _fixed_plan(problem: Problem) -> Plan:
             _append_unload(problem, stops, cursor, sequence, vehicle)
     crews, moves = _fixed_support(problem, stops)
     assignments.extend(_crew_assignments(stops, crews))
+    assignments.extend(compactor_duty(problem, moves, crews))
     return Plan(assignments=assignments, stops=stops, secondary=moves, unserved=unserved, crews=crews)
 
 
@@ -153,23 +155,7 @@ def _fixed_support(problem: Problem, stops: list[Stop]) -> tuple[list[tuple[str,
         for helper in helpers[: vehicle.helper_count]:
             taken.add(helper.id)
             crews.append((vehicle.id, helper.id, "helper"))
-    moves: list[SecondaryMove] = []
-    compactor = next((vehicle for vehicle in problem.vehicles if vehicle.available and vehicle.category == "compactor"), None)
-    hop = problem.matrix.get((problem.transfer_node, problem.facility_node))
-    if compactor is not None and hop is not None:
-        for stop in stops:
-            if stop.kind != "unload" or not stop.stream:
-                continue
-            source_load = 0
-            for earlier in stops:
-                if earlier.vehicle_id == stop.vehicle_id and earlier.kind == "collection" and earlier.stream == stop.stream:
-                    source_load = earlier.load_after_kg
-            if source_load <= 0 or source_load > compactor.capacity_kg or stop.stream not in compactor.streams:
-                continue
-            start = stop.depart_min
-            moves.append(
-                SecondaryMove(compactor.id, stop.vehicle_id, stop.stream, source_load, start, start, start + hop.minutes + problem.unload_min, problem.transfer_node, problem.facility_node)
-            )
+    _status, moves, _missed = schedule_secondary(problem, stops, crews, 2.0)
     return crews, moves
 
 

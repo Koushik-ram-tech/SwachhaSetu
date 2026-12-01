@@ -10,7 +10,7 @@ SwachhaSetu is an independent MCA research prototype. It is not a BBMP, BSWML, G
 
 ## Current stage
 
-Stage 0 research remains in `docs/`. Stage 1 is the local application foundation. Stage 2 adds the Ejipura text extract, simulated working days, workforce, fleet, facilities, and routine tasks. Stage 3 adds a synthetic road graph, OR-Tools workforce and routing, a separate compactor step, and an independent validator. Stage 4 has not started. No vision model is trained, and no AWS or hosted Supabase project exists.
+Stage 0 research remains in `docs/`. Stage 1 is the local application foundation. Stage 2 adds the Ejipura text extract, simulated working days, workforce, fleet, facilities, and routine tasks. Stage 3 adds a synthetic road graph, OR-Tools workforce and routing, a separate compactor step, and an independent validator. Stage 3.1 solves a selected operational scenario, generates a synchronized cleanup, and keeps compactor trips continuous. Stage 3.2 routes one simulated scenario on a local OpenStreetMap extract from BBBike. Synthetic benchmarks remain. Stage 3.3 restyles the interface with the petroleum and ivory palette, light and dark themes, and the SetuPulse diagram. Stage 4 has not started. No vision model is trained, and no AWS or hosted Supabase project exists.
 
 Read these first:
 

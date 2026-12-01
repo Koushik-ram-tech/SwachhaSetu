@@ -41,10 +41,13 @@ export function BlocksPage() {
   const visible = rows.filter((row) => row.block_code.includes(query))
   return (
     <section className="grid gap-4">
-      <h1 className="text-3xl text-forest">Collection blocks</h1>
-      <p className="text-sm text-teal">
-        Historical extract for the assigned ward. Missing blocks are not filled in, and no official polygon is stored.
-      </p>
+      <div>
+        <p className="app-page-kicker">Historical records</p>
+        <h1 className="app-page-title">Collection blocks</h1>
+        <p className="app-page-lead">
+          Historical extract for the assigned ward. Missing blocks are not filled in, and no official polygon is stored.
+        </p>
+      </div>
       <label className="grid w-fit gap-1 text-sm">
         Block
         <input className="rounded-xl border border-forest/20 bg-white px-3 py-2" value={query} onChange={(event) => setQuery(event.target.value)} />
@@ -53,8 +56,8 @@ export function BlocksPage() {
       {visible.length === 0 ? (
         <p className="text-sm text-teal">No extracted blocks are visible for this assignment.</p>
       ) : (
-        <div className="overflow-x-auto rounded-2xl bg-white">
-          <table className="w-full min-w-[40rem] text-left text-sm">
+        <div className="surface app-table-wrap">
+          <table className="app-table min-w-[40rem]">
             <caption className="px-4 py-3 text-left text-xs uppercase tracking-wide text-teal">
               {rows.length} extracted blocks · provenance {rows[0]?.provenance}
             </caption>

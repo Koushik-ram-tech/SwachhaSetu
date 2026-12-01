@@ -17,7 +17,11 @@ export function OperationsFrame({
   const canManage = Boolean(auth.account?.roles.some((role) => role === "supervisor" || role === "administrator"))
   return (
     <section className="grid gap-4">
-      <h1 className="text-3xl text-forest">{title}</h1>
+      <div>
+        <p className="app-page-kicker">Simulated operations</p>
+        <h1 className="app-page-title">{title}</h1>
+        <p className="app-page-lead">Counts belong to the selected scenario only. They are not a live roster.</p>
+      </div>
       {scenario.loading ? <p className="text-sm text-teal">Loading operational records…</p> : null}
       {scenario.error ? <Message tone="error">{scenario.error}</Message> : null}
       <ScenarioControls
@@ -30,8 +34,7 @@ export function OperationsFrame({
       />
       {scenario.scenario ? (
         <p className="text-sm text-teal">
-          Selected scenario <span className="font-semibold text-ink">{scenario.scenario.code}</span> · simulated ·{" "}
-          {scenario.scenario.time_zone}
+          Selected scenario <span className="font-semibold text-ink">{scenario.scenario.code}</span> · simulated · {scenario.scenario.time_zone}
         </p>
       ) : (
         <p className="text-sm text-teal">No simulated day is selected.</p>

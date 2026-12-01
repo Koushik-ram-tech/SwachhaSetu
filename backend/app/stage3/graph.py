@@ -155,11 +155,60 @@ def travel_matrix(graph: RoadGraph) -> dict[tuple[str, str], Travel | None]:
     return matrix
 
 
-def path_nodes(graph: RoadGraph, origin: str, destination: str) -> list[str] | None:
-    network = nx.DiGraph()
-    for src, dst, _distance, minutes in graph.edges:
-        network.add_edge(src, dst, minutes=minutes)
-    try:
-        return list(nx.shortest_path(network, origin, destination, weight="minutes"))
-    except nx.NetworkXNoPath:
+def travel_between(graph: RoadGraph, terminals: list[str]) -> dict[tuple[str, str], Travel | None]:
+    """Directed travel among selected nodes. Time is summed along the road path, not a straight line."""
+
+    network = _directed(graph)
+    seconds = graph.meta.get("time_unit") == "seconds"
+    matrix: dict[tuple[str, str], Travel | None] = {}
+    present = [node for node in terminals if node in graph.nodes]
+    for origin in present:
+        for destination in present:
+            if origin == destination:
+                matrix[(origin, destination)] = Travel(0, 0)
+                continue
+            try:
+                path = nx.shortest_path(network, origin, destination, weight="time_value")
+            except nx.NetworkXNoPath:
+                matrix[(origin, destination)] = None
+                continue
+            distance = 0
+            elapsed = 0
+            for left, right in zip(path, path[1:]):
+                distance += network.edges[left, right]["distance_m"]
+                elapsed += network.edges[left, right]["time_value"]
+            minutes = max(1, int(round(elapsed / 60))) if seconds and distance else elapsed
+            matrix[(origin, destination)] = Travel(distance, int(minutes))
+    for origin in terminals:
+        for destination in terminals:
+            matrix.setdefault((origin, destination), None)
+    return matrix
+
+
+def leg_coordinates(graph: RoadGraph, origin: str, destination: str) -> list[list[float]] | None:
+    if origin not in graph.nodes or destination not in graph.nodes:
         return None
+    if origin == destination:
+        lat, lon = graph.nodes[origin]
+        return [[lat, lon]]
+    path = path_nodes(graph, origin, destination)
+    if not path:
+        return None
+    return [[graph.nodes[node][0], graph.nodes[node][1]] for node in path]
+
+
+def path_nodes(graph: RoadGraph, origin: str, destination: str) -> list[str] | None:
+    network = _directed(graph)
+    try:
+        return list(nx.shortest_path(network, origin, destination, weight="time_value"))
+    except (nx.NetworkXNoPath, nx.NodeNotFound):
+        return None
+
+
+def _directed(graph: RoadGraph) -> nx.DiGraph:
+    network = nx.DiGraph()
+    for src, dst, distance_m, time_value in graph.edges:
+        current = network.get_edge_data(src, dst)
+        if current is None or time_value < current["time_value"]:
+            network.add_edge(src, dst, distance_m=distance_m, time_value=time_value)
+    return network

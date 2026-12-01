@@ -5,6 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { AuthProvider } from "../auth/AuthContext.tsx"
 import { AppRoutes } from "../App.tsx"
 import { homePath } from "../auth/types.ts"
+import { ThemeProvider } from "../theme/ThemeContext.tsx"
 
 const harness = vi.hoisted(() => ({
   session: null as null | { user: { id: string; email: string } },
@@ -47,9 +48,11 @@ vi.mock("../lib/supabase.ts", () => ({
 function renderAt(path: string) {
   return render(
     <MemoryRouter initialEntries={[path]}>
-      <AuthProvider>
-        <AppRoutes />
-      </AuthProvider>
+      <ThemeProvider>
+        <AuthProvider>
+          <AppRoutes />
+        </AuthProvider>
+      </ThemeProvider>
     </MemoryRouter>,
   )
 }
@@ -62,7 +65,7 @@ beforeEach(() => {
 describe("public identity", () => {
   it("shows the name, tagline, and both notices", async () => {
     renderAt("/")
-    expect(screen.getByRole("heading", { name: "Connecting citizens. Creating cleaner cities." })).toBeInTheDocument()
+    expect(screen.getByRole("heading", { name: "Smarter collection. Cleaner communities." })).toBeInTheDocument()
     expect(screen.getAllByText("ಸ್ವಚ್ಛ ಸೇತು").length).toBeGreaterThan(0)
     expect(screen.getByText("Academic prototype")).toBeInTheDocument()
     expect(screen.getByText("Simulation notice")).toBeInTheDocument()

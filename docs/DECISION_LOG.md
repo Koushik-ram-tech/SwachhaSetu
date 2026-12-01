@@ -106,3 +106,19 @@ Wet and dry waste use separate auto-tipper tours. A vehicle unloads only at the 
 Pilot demand is assumption `stage3-pilot-1`: 100 kg and 15 minutes per synthetic collection task. That quantity is not derived from the 2017 household counts. `collection_tasks.estimated_quantity` stays null.
 
 Historical routes were not available, so Baseline A is a synthetic fixed order. On the hand-checked instance, Baseline A, Baseline B, and the proposed method all validated as `feasible` with the same 17,500 m primary and 12,500 m secondary distance. That tie is not evidence that the methods differ. The shortage instance validated as `infeasible_problem`.
+
+## D19. Stage 3.1 roads, synchronization, and approval
+
+The failed Overpass endpoints were not requested again. On 1 December 2026 a BBBike city extract URL for Bengaluru returned HTTP 404. The BBBike city index lists New Delhi and does not list Bengaluru. Geofabrik's India extract redirected to `india-261129.osm.pbf` with Content-Length 1,718,626,461 bytes. That file was not downloaded. A custom BBBike extract at https://extract.bbbike.org/ asks for an email address. No address was submitted. The real road network stays blocked. A local OSM XML importer in `backend/app/stage3/osm_import.py` can read a file placed at `data/cache/stage3/` without a further network request. Until such a file is stored, routes use the labelled synthetic graph and are not drawn as road-following lines on map tiles.
+
+Vehicle-required cleanups are inserted into a crewed route and given the same service interval as the required pourakarmikas. Compactor trips keep the previous ending location and record empty repositioning. Metric version 2 is stored beside the older field-service ratio. Approval compares the plan hash with `scenario_input_fingerprint`, which reads live attendance, shifts, crews, vehicles, facilities, demands, tasks, locations, and requirements. Editing only `scenario_input_snapshots` does not make a plan stale.
+
+The hand-checked distance tie was rerun and still holds. On a synchronized-cleanup instance the baselines miss the mandatory cleanup, so their shorter distance is not an improvement. On the pilot, Baseline B and the proposed method both served every task at 18,930 m primary and 4,332 m loaded secondary. Baseline A served the same tasks at 33,459 m.
+
+## D20. Stage 3.2 imported road extract
+
+A BBBike OSM XML extract was placed at `data/cache/stage3/ejipura.osm` on 1 December 2026. It is 16,639,745 bytes. SHA-256 `514a7fa00ed0b155e6394a86b4821d8307955e247bb212c9d86f8fa0b3717b7e`. The file bounds are south 12.932, west 77.613, north 12.958, east 77.642. The research extent is unchanged. Neither box is an official ward boundary.
+
+The drive graph keeps 4,651 nodes and 10,193 directed edges. Footways, paths, steps, tracks, construction, private roads, and prohibited motor access are excluded. Six turn restrictions are counted and not enforced. This extract has no `junction=roundabout` tag. One-way roads, including a roundabout tag when present, stay directed. Contributor usernames are not copied into the graph. Travel time uses 30 km/h where maxspeed is absent. It is not live traffic.
+
+Synthetic benchmarks stay on their own graphs. Scenario `ops-road-demo` snaps simulated tasks to accessible nodes in the largest strongly connected component. On that scenario the proposed method validated as `feasible` with primary distance 2,602 m and loaded secondary distance 1,785 m. Baseline A and Baseline B missed the mandatory cleanup, so their 2,364 m primary distance is not an improvement. The earlier synthetic experiment numbers are unchanged.

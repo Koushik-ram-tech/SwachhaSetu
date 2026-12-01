@@ -73,7 +73,9 @@ Configuration is environment-driven. Frontend and API URLs come from environment
 
 ## Stage 3 local path
 
-The supervisor route planner calls FastAPI. The solver runs inside the request threadpool, with a time limit, and does not use Redis or Celery. OR-Tools CP-SAT assigns crews and field workers. OR-Tools Routing builds one tour per waste stream. A second CP-SAT model schedules compactor trips after primary unloading. `validate.py` checks the plan without reading the solver status. Leaflet 1.9.4 draws the stored stop coordinates on OpenStreetMap tiles. If the map fails, the tables remain.
+The supervisor route planner calls FastAPI. The solver runs inside the request threadpool, with a time limit, and does not use Redis or Celery. OR-Tools CP-SAT assigns crews. OR-Tools Routing builds one tour per waste stream. A bounded insertion step places a vehicle-required cleanup on that tour and books the sanitation workers for the same interval. Remaining sweeps are assigned around those bookings. Compactor trips then walk from the vehicle's current location, including empty repositioning. `validate.py` checks the plan without reading the solver status.
+
+`POST /optimization/scenarios/{id}/prepare` and `POST /optimization/scenarios/{id}/solve` use the selected Stage 2 scenario. `POST /optimization/benchmarks/{case}` remains the research path. Leaflet 1.9.4 draws a polyline only when the stored network kind is `openstreetmap` and the API has returned the imported edge geometry. A synthetic network is listed as a stop sequence and is not drawn over map tiles. The stop table remains available if the background tiles do not load.
 
 ## What Stage 0 did not build
 

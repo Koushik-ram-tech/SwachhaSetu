@@ -6,17 +6,26 @@ from app.stage3.model import Plan, Problem, Stop, Task, Travel, Vehicle
 
 
 def interpret_routing_status(status: int, solved: bool) -> str:
-    if status == 6:
+    """Map the installed RoutingSearchStatus names. Numbers are not the contract."""
+
+    named = routing_enums_pb2.RoutingSearchStatus
+    if status == named.ROUTING_OPTIMAL and solved:
+        return "optimal"
+    if status == named.ROUTING_SUCCESS and solved:
+        return "feasible"
+    if status == named.ROUTING_PARTIAL_SUCCESS_LOCAL_OPTIMUM_NOT_REACHED and solved:
+        return "partial_success"
+    if status == named.ROUTING_INFEASIBLE:
         return "infeasible"
-    if status == 4:
+    if status == named.ROUTING_FAIL_TIMEOUT:
         return "time_limit"
-    if status in {3, 5}:
-        return "execution_failure"
-    if solved and status in {1, 2, 7}:
-        return "optimal" if status == 7 else "feasible"
-    if not solved:
-        return "time_limit" if status == 0 else "execution_failure"
-    return "feasible"
+    if status == named.ROUTING_FAIL:
+        return "no_solution_found"
+    if status == named.ROUTING_INVALID:
+        return "invalid_model"
+    if status == named.ROUTING_NOT_SOLVED:
+        return "not_solved"
+    return "execution_failure"
 
 
 def route_stream(

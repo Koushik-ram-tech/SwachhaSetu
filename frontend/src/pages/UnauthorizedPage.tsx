@@ -4,7 +4,7 @@ export function UnauthorizedPage() {
   const location = useLocation()
   const home = (location.state as { home?: string } | null)?.home
   return (
-    <section className="max-w-xl">
+    <section className="mx-auto max-w-xl px-5 py-16">
       <p className="text-sm font-semibold uppercase tracking-[0.16em] text-alert">Not allowed</p>
       <h1 className="mt-2 font-display text-5xl text-forest">That area is outside your role</h1>
       <p className="mt-4 leading-relaxed">
@@ -13,11 +13,11 @@ export function UnauthorizedPage() {
       </p>
       <div className="mt-6 flex gap-3">
         {home ? (
-          <Link to={home} className="rounded-full bg-forest px-4 py-2 text-white">
+          <Link to={home} className="btn btn-primary">
             Back to your workspace
           </Link>
         ) : (
-          <Link to="/sign-in" className="rounded-full bg-forest px-4 py-2 text-white">
+          <Link to="/sign-in" className="btn btn-primary">
             Sign in
           </Link>
         )}

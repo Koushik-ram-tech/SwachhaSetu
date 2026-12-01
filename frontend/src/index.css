@@ -1,35 +1,78 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
 @theme {
-  --font-display: "Iowan Old Style", Palatino, "Palatino Linotype", Georgia, serif;
-  --font-sans: "Avenir Next", "Segoe UI", sans-serif;
-  --color-forest: #075b43;
-  --color-teal: #0f766e;
-  --color-mint: #ddf3e5;
-  --color-ink: #172b24;
-  --color-paper: #f6f8f7;
-  --color-amber: #d97706;
-  --color-alert: #dc2626;
+  --font-sans: "Manrope", "Avenir Next", "Segoe UI", sans-serif;
+  --font-display: "Manrope", "Avenir Next", sans-serif;
+  --font-kannada: "Noto Sans Kannada", "Manrope", sans-serif;
+  --color-forest: #14353f;
+  --color-teal: #526168;
+  --color-mint: #eadcc7;
+  --color-ink: #14353f;
+  --color-paper: #f8f5ef;
+  --color-amber: #b18a50;
+  --color-alert: #9f2d2d;
+  --color-white: #ffffff;
+}
+
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+  --color-forest: #14353f;
+  --color-teal: #526168;
+  --color-mint: #f3eadc;
+  --color-ink: #14353f;
+  --color-paper: #f8f5ef;
+  --color-amber: #b18a50;
+  --color-alert: #9f2d2d;
+  --color-white: #ffffff;
+  --color-line: rgb(20 53 63 / 0.1);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --color-forest: #f3f0e9;
+  --color-teal: #b7c2be;
+  --color-mint: #24302c;
+  --color-ink: #f3f0e9;
+  --color-paper: #102126;
+  --color-amber: #cdba96;
+  --color-alert: #f0b4b4;
+  --color-white: #1b3037;
+  --color-line: rgb(243 240 233 / 0.1);
 }
 
 html {
   background: var(--color-paper);
+  font-family: var(--font-sans);
 }
 
 body {
   margin: 0;
   min-width: 320px;
   color: var(--color-ink);
-  background:
-    radial-gradient(circle at top left, rgb(221 243 229 / 0.9), transparent 36%),
-    var(--color-paper);
+  background: var(--color-paper);
   font-family: var(--font-sans);
 }
 
 body,
 button,
-input {
+input,
+select,
+textarea {
   font-family: inherit;
+}
+
+input,
+select,
+textarea {
+  background: var(--color-white);
+  color: var(--color-ink);
+  border: 1px solid var(--color-line);
+  border-radius: 0.85rem;
+  min-height: 2.75rem;
+  padding: 0.55rem 0.8rem;
 }
 
 h1,
@@ -37,10 +80,142 @@ h2,
 h3 {
   font-family: var(--font-display);
   font-weight: 600;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.04em;
+}
+
+:lang(kn) {
+  font-family: var(--font-kannada);
 }
 
 :focus-visible {
-  outline: 3px solid var(--color-teal);
+  outline: 2px solid var(--color-amber);
   outline-offset: 3px;
+}
+
+.btn {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  border-radius: 999px;
+  padding: 0.55rem 1.15rem;
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.btn-primary {
+  background: var(--color-forest);
+  color: var(--color-white);
+}
+
+.btn-line {
+  border: 1px solid var(--color-amber);
+  color: #8d6a38;
+  background: transparent;
+}
+
+[data-theme="dark"] .btn-line {
+  color: var(--color-amber);
+}
+
+.surface {
+  background: var(--color-white);
+  border: 1px solid var(--color-line);
+  border-radius: 1.25rem;
+}
+
+.auth-stage {
+  display: grid;
+  gap: 2.5rem;
+  align-items: center;
+  box-sizing: border-box;
+  width: min(68rem, 100%);
+  margin: 0 auto;
+  padding: 1.5rem 1rem 3rem;
+}
+@media (min-width: 860px) {
+  .auth-stage {
+    grid-template-columns: 0.85fr 1fr;
+  }
+}
+
+.setu-pulse {
+  --px: 0;
+  --py: 0;
+}
+
+.setu-stage {
+  transform: translate(calc(var(--px) * 16px), calc(var(--py) * 12px));
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.setu-orb {
+  transform: translate(calc(var(--px) * -10px), calc(var(--py) * -8px));
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.setu-flow {
+  stroke-dasharray: 2 8;
+  animation: flow 14s linear infinite;
+}
+
+.setu-signal {
+  offset-rotate: 0deg;
+  animation: travel 3.8s linear infinite;
+}
+
+.setu-pulse[data-paused] .setu-flow,
+.setu-pulse[data-paused] .setu-signal,
+.setu-pulse[data-paused] .setu-ripple {
+  animation-play-state: paused;
+}
+
+.setu-node[data-hot="true"] .setu-disc,
+.setu-node[data-active="true"] .setu-disc {
+  stroke: #b18a50;
+  stroke-width: 1.8;
+}
+
+.setu-node[data-active="true"] .setu-ripple {
+  animation: ripple 0.9s ease;
+}
+
+@keyframes flow {
+  to {
+    stroke-dashoffset: -120;
+  }
+}
+
+@keyframes travel {
+  from {
+    offset-distance: 0%;
+  }
+  to {
+    offset-distance: 100%;
+  }
+}
+
+@keyframes ripple {
+  from {
+    opacity: 0.7;
+    transform: scale(0.85);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.55);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .setu-stage,
+  .setu-orb,
+  .setu-flow,
+  .setu-signal,
+  .setu-ripple {
+    animation: none;
+    transform: none;
+    transition: none;
+  }
 }

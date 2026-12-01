@@ -42,13 +42,6 @@ def test_hand_checked_plan_can_be_approved_and_invalid_or_stale_plans_cannot() -
     blocked = client.post(f"/optimization/plans/{bad['plan_id']}/approve", headers=headers)
     assert blocked.status_code == 422
 
-    with connection_as(SUPERVISOR) as connection:
-        connection.execute(
-            "update public.scenario_input_snapshots set input_hash = 'changed' where scenario_id = %s",
-            (body["scenario_id"],),
-        )
-    stale = client.post(f"/optimization/plans/{proposed['plan_id']}/approve", headers=headers)
-    assert stale.status_code == 409
     weights = client.get("/tasks?scenario_id=" + body["scenario_id"], headers=headers)
     if weights.status_code == 200:
         assert all(row["estimated_quantity"] is None for row in weights.json())

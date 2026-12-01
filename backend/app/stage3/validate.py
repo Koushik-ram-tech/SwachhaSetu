@@ -49,7 +49,7 @@ def _workers(problem: Problem, plan: Plan, workers, tasks, violations: list[Viol
             violations.append(Violation("outside_shift", worker.id))
         if task and assignment.end_min - assignment.start_min != task.service_min:
             violations.append(Violation("service_duration", task.id))
-        if task:
+        if task and assignment.kind == "field":
             hop = problem.matrix.get((problem.depot_node, task.node_id))
             if not isinstance(hop, Travel):
                 violations.append(Violation("unreachable_used", task.id))
@@ -60,6 +60,12 @@ def _workers(problem: Problem, plan: Plan, workers, tasks, violations: list[Viol
         for left, right in zip(ordered, ordered[1:]):
             if right.start_min < left.end_min:
                 violations.append(Violation("worker_overlap", worker_id))
+            left_task = tasks.get(left.task_id)
+            right_task = tasks.get(right.task_id)
+            if left.kind == "field" and right.kind == "field" and left_task and right_task:
+                hop = problem.matrix.get((left_task.node_id, right_task.node_id))
+                if not isinstance(hop, Travel) or right.start_min < left.end_min + hop.minutes:
+                    violations.append(Violation("travel_mismatch", f"{worker_id}:{right.task_id}"))
     for task in tasks.values():
         if task.kind not in {"sweep", "cleanup"}:
             continue
@@ -102,7 +108,7 @@ def _vehicles(problem: Problem, plan: Plan, vehicles, tasks, violations: list[Vi
                     violations.append(Violation("unreachable_used", f"{vehicle_id}:{stop.node_id}"))
                 elif stop.arrive_min < previous.depart_min + hop.minutes:
                     violations.append(Violation("travel_mismatch", f"{vehicle_id}:{stop.sequence}"))
-            if stop.kind == "collection" and stop.task_id:
+            if stop.kind in {"collection", "cleanup"} and stop.task_id:
                 task = tasks[stop.task_id]
                 if task.stream not in vehicle.streams:
                     violations.append(Violation("waste_incompatible", task.id))
@@ -117,12 +123,12 @@ def _vehicles(problem: Problem, plan: Plan, vehicles, tasks, violations: list[Vi
                     violations.append(Violation("unload_not_at_transfer", vehicle_id))
                 load = 0
             previous = stop
-        if any(stop.kind == "collection" for stop in ordered) and (not ordered or ordered[-1].kind != "unload"):
+        if any(stop.kind in {"collection", "cleanup"} for stop in ordered) and (not ordered or ordered[-1].kind != "unload"):
             violations.append(Violation("unload_not_at_transfer", vehicle_id))
         crew = crew_of.get(vehicle_id, [])
         drivers = [worker for worker, role in crew if role == "driver"]
         helpers = [worker for worker, role in crew if role == "helper"]
-        if any(stop.kind == "collection" for stop in ordered):
+        if any(stop.kind in {"collection", "cleanup"} for stop in ordered):
             if len(drivers) != 1:
                 violations.append(Violation("missing_driver", vehicle_id))
             if len(helpers) != vehicle.helper_count:
@@ -131,7 +137,10 @@ def _vehicles(problem: Problem, plan: Plan, vehicles, tasks, violations: list[Vi
                 worker = problem.workers and next((item for item in problem.workers if item.id == worker_id), None)
                 if worker and ordered[-1].depart_min + worker.rest_min > worker.shift_end:
                     violations.append(Violation("outside_shift", worker_id))
+    by_compactor: dict[str, list] = {}
     for move in plan.secondary:
+        if move.quantity_kg <= 0:
+            continue
         vehicle = vehicles.get(move.vehicle_id)
         if vehicle is None or not vehicle.available or vehicle.category != "compactor":
             violations.append(Violation("no_compatible_compactor", move.vehicle_id))
@@ -143,10 +152,28 @@ def _vehicles(problem: Problem, plan: Plan, vehicles, tasks, violations: list[Vi
         if move.start_min < move.available_min:
             violations.append(Violation("secondary_before_available", move.source_vehicle_id))
         hop = problem.matrix.get((move.origin_node, move.destination_node))
-        if not isinstance(hop, Travel) or move.end_min - move.start_min != hop.minutes + problem.unload_min:
+        if not isinstance(hop, Travel) or move.end_min - move.start_min != hop.minutes + problem.load_min + problem.unload_min:
             violations.append(Violation("travel_mismatch", move.vehicle_id))
+        reposition = problem.matrix.get((move.reposition_from or "", move.origin_node))
+        if move.reposition_from is None or not isinstance(reposition, Travel) or reposition.minutes != move.reposition_minutes:
+            violations.append(Violation("reposition_missing", move.vehicle_id))
+        elif move.reposition_from != vehicle.start_node and move.reposition_from != problem.facility_node:
+            violations.append(Violation("reposition_missing", move.vehicle_id))
         if move.end_min > problem.facility_open[1] or move.start_min < problem.facility_open[0]:
             violations.append(Violation("facility_closed", move.destination_node))
+        duty = [row for row in plan.assignments if row.kind == "crew" and row.task_id == move.vehicle_id]
+        cover_start = move.start_min - move.reposition_minutes
+        if not duty or any(row.start_min > cover_start or row.end_min < move.end_min for row in duty):
+            violations.append(Violation("crew_duty", move.vehicle_id))
+        by_compactor.setdefault(move.vehicle_id, []).append(move)
+    for vehicle_id, moves in by_compactor.items():
+        ordered = sorted(moves, key=lambda move: move.start_min)
+        for earlier, later in zip(ordered, ordered[1:]):
+            hop = problem.matrix.get((earlier.destination_node, later.origin_node))
+            if not isinstance(hop, Travel) or later.start_min < earlier.end_min + hop.minutes:
+                violations.append(Violation("reposition_missing", vehicle_id))
+            if later.reposition_from != earlier.destination_node:
+                violations.append(Violation("reposition_missing", vehicle_id))
 
 
 def _vehicle_window(plan: Plan, task_id: str) -> tuple[int, int] | None:
@@ -160,7 +187,7 @@ def _mass(problem: Problem, plan: Plan, violations: list[Violation]) -> None:
     tasks = {task.id: task for task in problem.tasks}
     collected: dict[str, int] = {}
     for stop in plan.stops:
-        if stop.kind == "collection" and stop.task_id:
+        if stop.kind in {"collection", "cleanup"} and stop.task_id:
             task = tasks[stop.task_id]
             if task.demand_kg:
                 collected[task.stream or ""] = collected.get(task.stream or "", 0) + task.demand_kg

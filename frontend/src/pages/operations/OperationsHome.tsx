@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { Link } from "react-router-dom"
 import { api } from "../../lib/api.ts"
 import { OperationsFrame } from "../../operations/Frame.tsx"
 import { Message } from "../../operations/ui.tsx"
@@ -35,12 +36,12 @@ const metrics: { key: "simulated_workers" | "absent_workers" | "available_auto_t
 export function OperationsHome({ title }: { title: string }) {
   return (
     <OperationsFrame title={title}>
-      {(scenarioId) => <SummaryPanel scenarioId={scenarioId} />}
+      {(scenarioId) => <SummaryPanel scenarioId={scenarioId} title={title} />}
     </OperationsFrame>
   )
 }
 
-function SummaryPanel({ scenarioId }: { scenarioId: string }) {
+function SummaryPanel({ scenarioId, title }: { scenarioId: string; title: string }) {
   const [summary, setSummary] = useState<Summary | null>(null)
   const [error, setError] = useState<string | null>(null)
 
@@ -68,23 +69,29 @@ function SummaryPanel({ scenarioId }: { scenarioId: string }) {
       </p>
       <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {metrics.map((metric) => (
-          <div key={metric.key} className="rounded-2xl bg-white px-4 py-3">
-            <dt className="text-xs uppercase tracking-wide text-teal">{metric.label}</dt>
-            <dd className="mt-1 text-2xl text-forest" data-testid={metric.key}>
-              {summary[metric.key]}
+          <div key={metric.key} className="surface app-metric">
+            <dt className="text-sm text-teal">{metric.label}</dt>
+            <dd data-testid={metric.key}>
+              <b>{summary[metric.key]}</b>
             </dd>
           </div>
         ))}
       </dl>
-      <div className="rounded-2xl bg-white px-4 py-3">
+      {title === "Supervisor overview" ? (
+        <Link to="/app/supervisor/planner" className="btn btn-primary w-fit">
+          Continue to planning
+        </Link>
+      ) : null}
+      <div className="surface px-4 py-4">
         <h2 className="text-lg text-forest">Available workers by role</h2>
         <ul className="mt-2 grid gap-1 text-sm">
           {Object.keys(summary.available_by_role).length === 0 ? (
             <li>No available workers are stored for this scenario.</li>
           ) : (
             Object.entries(summary.available_by_role).map(([role, count]) => (
-              <li key={role}>
-                {role}: {count}
+              <li key={role} className="flex justify-between gap-3 border-t border-forest/10 py-2">
+                <span>{role}</span>
+                <span className="font-semibold">{count}</span>
               </li>
             ))
           )}

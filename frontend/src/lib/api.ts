@@ -14,6 +14,16 @@ function detailOf(body: unknown): string {
   if (detail && typeof detail === "object" && "status" in detail) {
     return `The import ended as ${String(detail.status)}.`
   }
+  if (detail && typeof detail === "object" && "errors" in detail && Array.isArray(detail.errors)) {
+    return detail.errors
+      .map((item) => {
+        if (!item || typeof item !== "object") return "A required input is missing."
+        const code = "code" in item ? String(item.code) : "missing_input"
+        const itemDetail = "detail" in item ? String(item.detail) : ""
+        return itemDetail ? `${code} (${itemDetail})` : code
+      })
+      .join("; ")
+  }
   return "The request was refused."
 }
 

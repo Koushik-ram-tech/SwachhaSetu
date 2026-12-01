@@ -105,6 +105,51 @@ Stage 0 itself did not install or start these tools. Stage 1 did, locally only.
 | Citizen optimization denial | PASS | API 403 and the planner route stays outside the citizen workspace. |
 | Stage 4 not started | PASS | No complaint photos, no model training, no disruption recovery. |
 
+## Stage 3.1 checklist
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| Existing functionality | PASS | Backend 41 passed. Frontend unit 4 passed. Playwright 14 passed. Typecheck, lint, and production build passed. |
+| Local OSM importer | PASS | `backend/app/stage3/osm_import.py` reads a local XML file and keeps one-way edges. |
+| Real road acquisition | BLOCKED | BBBike has no Bengaluru extract. The India PBF is about 1.7 GB and was not downloaded. No email was submitted to the custom-extract form. |
+| Road provenance | PASS | Synthetic graphs stay labelled. Map tiles are not treated as the routing network. |
+| General scenario optimization | PASS | The planner solves `ops-sync-demo-2` from stored Stage 2 rows. |
+| Stored availability affects the solver | PASS | An absent pourakarmika is marked unavailable and is not assigned. |
+| Synchronized cleanup | PASS | A mandatory two-person vehicle cleanup is generated and validated. |
+| Mandatory coverage | PASS | A mandatory cleanup without a vehicle is `infeasible_problem`. |
+| Compactor continuity and repositioning | PASS | Consecutive trips use the previous end location. Empty legs are stored. |
+| Secondary mass balance | PASS | The cleanup kilograms are in the unload and the haul. |
+| Role-specific utilization | PASS | Metric version 2. The old field-service ratio is unchanged in meaning. |
+| Solver status mapping | PASS | Named OR-Tools enums. `ROUTING_FAIL` is `no_solution_found`. |
+| Stale plans | PASS | Attendance and capacity changes through the API return 409 on approval. |
+| Fair baselines | PASS | The hand-checked tie remains. The pilot and cleanup comparisons are recorded without a manufactured win. |
+| Supervisor planner | PASS | Operational scenario, preparation, generation, synthetic stop list, and stale approval are in the browser test. |
+| Documentation | PASS | The listed research documents record the blocked road download and the new metric version. |
+| Stage 4 not started | PASS | No complaint submission, model training, or disruption recovery. |
+
+## Stage 3.2 checklist
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| Real road extract imported | PASS | BBBike OSM XML, checksum `514a7fa0…7b7e`, 4,651 drive nodes and 10,193 directed edges. |
+| Extract used for a validated plan | PASS | `ops-road-demo` proposed result `feasible`, primary 2,602 m, loaded secondary 1,785 m. |
+| Synthetic benchmarks retained | PASS | Hand-checked and research-grid scenarios are unchanged. |
+| Road-following map | PASS | The planner draws imported edge geometry and keeps the stop table if tiles fail. |
+| Stage 4 not started | PASS | No complaint submission, training, or hosted resources. |
+
+## Stage 3.3 checklist
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| Existing workflows kept | PASS | Backend 44 passed. Frontend unit 4 passed. Playwright 16 passed. Typecheck, lint, and production build passed. |
+| Visual system | PASS | Petroleum, ivory, sand, and bronze tokens in `frontend/src/index.css`. Manrope and Noto Sans Kannada. |
+| SetuPulse | PASS | Homepage diagram with pointer shift, travelling signals, click pulse, reduced motion, and an off-screen pause. It is labelled as an illustration. |
+| Theme | PASS | Light, dark, and system. Choice stored in `swachhasetu.theme` and applied before paint. |
+| Public homepage | ACCEPTED | Fintech composition, LiveOrb, truck, miniature vehicles, and collection-route demonstration. Not redesigned in Step 5. |
+| Authenticated application | IN REVIEW | Sign-in, registration, role shells, and the five role workspaces were rebuilt in Step 5. Final verification captures are in `docs/stage3.3-screenshots/final/`. Stage 3.3 is not marked complete until explicit user approval. |
+| Viewport check 320–1920 | PASS | Public, auth, five roles, tables, and planner inspected in light (and dark at 390/1440). A 30 px public-header overflow at 320 px was fixed. Remaining table and strip overflow is intentional horizontal scroll. |
+| Stage 4 not started | PASS | Citizen report remains a disabled layout preview. No submission, training, or hosted resources. |
+
 ## Next step
 
-Stage 4 has not started. It begins only with an explicit approval. AWS hosting remains Stage 8 and still requires a cost estimate, infrastructure specification, security strategy, cleanup procedure, acceptance criteria, and a separate approval before any resource is created.
+Stage 4 has not started. The proposed next scope is citizen complaint submission and supervisor verification. It begins only with an explicit approval. AWS hosting remains Stage 8 and still requires a cost estimate, infrastructure specification, security strategy, cleanup procedure, acceptance criteria, and a separate approval before any resource is created.

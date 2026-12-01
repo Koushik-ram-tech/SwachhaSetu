@@ -45,8 +45,8 @@ function FacilityTable({ scenarioId }: { scenarioId: string }) {
   if (error) return <Message tone="error">{error}</Message>
   if (rows.length === 0) return <p className="text-sm text-teal">This scenario has no facilities.</p>
   return (
-    <div className="overflow-x-auto rounded-2xl bg-white">
-      <table className="w-full min-w-[40rem] text-left text-sm">
+    <div className="surface app-table-wrap">
+      <table className="app-table min-w-[40rem]">
         <caption className="px-4 py-3 text-left text-xs uppercase tracking-wide text-teal">
           Simulated facilities. These are not named Bengaluru plants.
         </caption>
@@ -61,15 +61,15 @@ function FacilityTable({ scenarioId }: { scenarioId: string }) {
         <tbody>
           {rows.map((row) => (
             <tr key={row.id} className="border-t border-forest/10">
-              <td className="px-3 py-2">
+              <td className="px-3 py-2" data-label="Facility">
                 <span className="block font-semibold">{row.name}</span>
                 <span className="text-xs text-teal">
                   {row.synthetic_code} · {row.category} · {row.provenance}
                 </span>
               </td>
-              <td className="px-3 py-2">{row.accepted_streams.join(", ")}</td>
-              <td className="px-3 py-2">{row.geometry_missing ? "None stored" : row.geometry_type}</td>
-              <td className="px-3 py-2">
+              <td className="px-3 py-2" data-label="Accepts">{row.accepted_streams.join(", ")}</td>
+              <td className="px-3 py-2" data-label="Geometry">{row.geometry_missing ? "None stored" : row.geometry_type}</td>
+              <td className="px-3 py-2" data-label="Status">
                 <StatusPill value={row.availability} />
               </td>
             </tr>

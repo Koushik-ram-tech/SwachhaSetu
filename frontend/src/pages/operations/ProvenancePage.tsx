@@ -65,14 +65,17 @@ export function ProvenancePage() {
 
   return (
     <section className="grid gap-4">
-      <h1 className="text-3xl text-forest">Data provenance</h1>
-      <p className="text-sm text-teal">
-        Historical reference values stay separate from the simulated working day. Unresolved differences are shown as stored.
-      </p>
+      <div>
+        <p className="app-page-kicker">Historical records</p>
+        <h1 className="app-page-title">Data provenance</h1>
+        <p className="app-page-lead">
+          Historical reference values stay separate from the simulated working day. Unresolved differences are shown as stored.
+        </p>
+      </div>
       {error ? <Message tone="error">{error}</Message> : null}
       <div className="grid gap-3">
         {sources.map((source) => (
-          <article key={source.id} className="rounded-2xl bg-white p-4 text-sm">
+          <article key={source.id} className="surface p-4 text-sm">
             <h2 className="text-lg text-forest">{source.title}</h2>
             <p className="mt-1 text-teal">{source.publisher}</p>
             <p className="mt-2">Period {source.reference_period} · {source.verification_status} · {source.retrieval_result}</p>
@@ -83,8 +86,8 @@ export function ProvenancePage() {
           </article>
         ))}
       </div>
-      <div className="overflow-x-auto rounded-2xl bg-white">
-        <table className="w-full min-w-[40rem] text-left text-sm">
+      <div className="surface app-table-wrap">
+        <table className="app-table min-w-[40rem]">
           <caption className="px-4 py-3 text-left text-xs uppercase tracking-wide text-teal">Unresolved discrepancies</caption>
           <thead className="text-xs uppercase tracking-wide text-teal">
             <tr>
@@ -112,8 +115,8 @@ export function ProvenancePage() {
           </tbody>
         </table>
       </div>
-      <div className="overflow-x-auto rounded-2xl bg-white">
-        <table className="w-full min-w-[40rem] text-left text-sm">
+      <div className="surface app-table-wrap">
+        <table className="app-table min-w-[40rem]">
           <caption className="px-4 py-3 text-left text-xs uppercase tracking-wide text-teal">
             Historical statistics · not today’s attendance
           </caption>

@@ -13,7 +13,7 @@ const accounts = [
 test("shows the academic identity", async ({ page }, testInfo) => {
   await page.goto("/")
   await expect(
-    page.getByRole("heading", { name: "Connecting citizens. Creating cleaner cities." }),
+    page.getByRole("heading", { name: "Smarter collection. Cleaner communities." }),
   ).toBeVisible()
   await expect(page.getByText("ಸ್ವಚ್ಛ ಸೇತು").first()).toBeVisible()
   await expect(page.getByText("Academic prototype", { exact: true })).toBeVisible()

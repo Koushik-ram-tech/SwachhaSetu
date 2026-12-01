@@ -67,6 +67,8 @@ class Problem:
     facility_streams: tuple[str, ...] = ("wet", "dry")
     secondary_mandatory: bool = True
     speed_m_per_min: int = 500
+    load_min: int = 0
+    require_compactor_return: bool = False
 
 
 @dataclass
@@ -102,6 +104,9 @@ class SecondaryMove:
     end_min: int
     origin_node: str
     destination_node: str
+    reposition_from: str | None = None
+    reposition_minutes: int = 0
+    reposition_distance_m: int = 0
 
 
 @dataclass

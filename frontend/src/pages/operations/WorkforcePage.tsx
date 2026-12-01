@@ -91,8 +91,8 @@ function WorkforceTable({ scenarioId }: { scenarioId: string }) {
       {visible.length === 0 ? (
         <p className="text-sm text-teal">No simulated workers match this filter.</p>
       ) : (
-        <div className="overflow-x-auto rounded-2xl bg-white">
-          <table className="w-full min-w-[48rem] text-left text-sm">
+        <div className="surface app-table-wrap">
+          <table className="app-table min-w-[48rem]">
             <caption className="px-4 py-3 text-left text-xs uppercase tracking-wide text-teal">
               Simulated workforce for the selected scenario
             </caption>
@@ -109,19 +109,19 @@ function WorkforceTable({ scenarioId }: { scenarioId: string }) {
             <tbody>
               {visible.map((row) => (
                 <tr key={row.id} className="border-t border-forest/10">
-                  <td className="px-3 py-2">
+                  <td className="px-3 py-2" data-label="Worker">
                     <span className="block font-semibold">{row.display_name}</span>
                     <span className="text-xs text-teal">{row.synthetic_code} · {row.provenance}</span>
                   </td>
-                  <td className="px-3 py-2">{row.worker_role}</td>
-                  <td className="px-3 py-2">
+                  <td className="px-3 py-2" data-label="Role">{row.worker_role}</td>
+                  <td className="px-3 py-2" data-label="Attendance">
                     <StatusPill value={row.attendance ?? "unrecorded"} />
                   </td>
-                  <td className="px-3 py-2">
+                  <td className="px-3 py-2" data-label="Shift">
                     {row.starts_at ? `${row.starts_at} – ${row.ends_at} · rest ${row.rest_minutes} min` : "No shift"}
                   </td>
-                  <td className="px-3 py-2">{row.qualifications.join(", ")}</td>
-                  <td className="px-3 py-2">
+                  <td className="px-3 py-2" data-label="Qualification">{row.qualifications.join(", ")}</td>
+                  <td className="px-3 py-2" data-label="Action">
                     <button
                       className="rounded-full border border-forest/20 px-3 py-1"
                       type="button"
@@ -173,8 +173,8 @@ function SchedulePanel({ scenarioId }: { scenarioId: string }) {
   const minutes = new Map<string, number>()
   for (const row of rows) minutes.set(row.worker_id, (minutes.get(row.worker_id) ?? 0) + (row.end_min - row.start_min))
   return (
-    <div className="overflow-x-auto rounded-2xl bg-white">
-      <table className="w-full text-left text-sm">
+    <div className="surface app-table-wrap">
+      <table className="app-table">
         <caption className="px-4 py-3 text-left text-xs uppercase tracking-wide text-teal">
           Optimization assignments. Utilization is scheduled minutes against the scenario shift, not attendance.
         </caption>

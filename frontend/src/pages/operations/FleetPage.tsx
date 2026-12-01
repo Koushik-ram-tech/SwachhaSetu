@@ -30,6 +30,7 @@ export function FleetPage() {
 
 function FleetTable({ scenarioId }: { scenarioId: string }) {
   const [rows, setRows] = useState<VehicleRow[]>([])
+  const [category, setCategory] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
 
@@ -76,15 +77,28 @@ function FleetTable({ scenarioId }: { scenarioId: string }) {
     }
   }
 
+  const categories = ["", ...Array.from(new Set(rows.map((row) => row.category_code)))]
+  const visible = rows.filter((row) => !category || row.category_code === category)
+
   return (
     <div className="grid gap-3">
+      <label className="grid w-fit gap-1 text-sm">
+        Vehicle category
+        <select value={category} onChange={(event) => setCategory(event.target.value)}>
+          {categories.map((item) => (
+            <option key={item || "all"} value={item}>
+              {item || "All categories"}
+            </option>
+          ))}
+        </select>
+      </label>
       {error ? <Message tone="error">{error}</Message> : null}
       {notice ? <Message tone="ok">{notice}</Message> : null}
-      {rows.length === 0 ? (
+      {visible.length === 0 ? (
         <p className="text-sm text-teal">This scenario has no simulated vehicles.</p>
       ) : (
-        <div className="overflow-x-auto rounded-2xl bg-white">
-          <table className="w-full min-w-[52rem] text-left text-sm">
+        <div className="surface app-table-wrap">
+          <table className="app-table min-w-[52rem]">
             <caption className="px-4 py-3 text-left text-xs uppercase tracking-wide text-teal">
               Simulated fleet for the selected scenario
             </caption>
@@ -99,26 +113,29 @@ function FleetTable({ scenarioId }: { scenarioId: string }) {
               </tr>
             </thead>
             <tbody>
-              {rows.map((row) => (
+              {visible.map((row) => (
                 <tr key={row.id} className="border-t border-forest/10">
-                  <td className="px-3 py-2">
+                  <td className="px-3 py-2" data-label="Vehicle">
+                    <span className="block text-xs uppercase tracking-wide text-teal">
+                      {row.category_code.includes("compactor") ? "Compactor truck" : "Auto-tipper"}
+                    </span>
                     <span className="block font-semibold">{row.synthetic_code}</span>
                     <span className="text-xs text-teal">{row.category_code} · {row.provenance}</span>
                   </td>
-                  <td className="px-3 py-2">
+                  <td className="px-3 py-2" data-label="Capacity">
                     {row.current_load} / {row.capacity} {row.capacity_unit}
                     <span className="block text-xs text-teal">{row.capacity_provenance}</span>
                   </td>
-                  <td className="px-3 py-2">{row.waste_streams.join(", ")}</td>
-                  <td className="px-3 py-2">
+                  <td className="px-3 py-2" data-label="Streams">{row.waste_streams.join(", ")}</td>
+                  <td className="px-3 py-2" data-label="Crew">
                     {row.crew.length === 0
                       ? "No crew"
                       : `${row.crew.length} assigned · driver ${row.required_driver_role} · helpers ${row.required_helper_count}`}
                   </td>
-                  <td className="px-3 py-2">
+                  <td className="px-3 py-2" data-label="Status">
                     <StatusPill value={row.availability} />
                   </td>
-                  <td className="px-3 py-2">
+                  <td className="px-3 py-2" data-label="Action">
                     <div className="flex flex-wrap gap-2">
                       {row.crew.length > 0 ? (
                         <button className="rounded-full border border-forest/20 px-3 py-1" type="button" onClick={() => void release(row)}>

@@ -1,6 +1,21 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="SwachhaSetu">
-  <rect width="64" height="64" rx="14" fill="#075B43"/>
-  <path d="M8 40c8-14 14-14 24-6 10 8 16 8 24-6" fill="none" stroke="#DDF3E5" stroke-width="4" stroke-linecap="round"/>
-  <path d="M10 46h44" fill="none" stroke="#0F766E" stroke-width="3" stroke-linecap="round"/>
-  <circle cx="32" cy="22" r="4" fill="#D97706"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 96" role="img" aria-label="SwachhaSetu">
+  <radialGradient id="b" cx="38%" cy="28%" r="78%">
+    <stop offset="0" stop-color="#F3F0E9"/>
+    <stop offset=".42" stop-color="#CDBA96"/>
+    <stop offset=".78" stop-color="#14353F"/>
+    <stop offset="1" stop-color="#102A23"/>
+  </radialGradient>
+  <radialGradient id="s" cx="32%" cy="26%" r="42%">
+    <stop offset="0" stop-color="#fff" stop-opacity=".55"/>
+    <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+  </radialGradient>
+  <path fill="#102A23" d="M40 16C28 6 14 12 20 24c8-4 14-4 20-2Z"/>
+  <path fill="#102A23" d="M40 16C52 5 70 12 60 25c-8-5-14-5-20-3Z"/>
+  <rect x="39.2" y="16" width="1.6" height="10" fill="#102A23"/>
+  <circle cx="40" cy="54" r="26" fill="url(#b)"/>
+  <circle cx="40" cy="54" r="26" fill="url(#s)"/>
+  <ellipse cx="31.2" cy="53" rx="5.4" ry="7.2" fill="#101110"/>
+  <circle cx="29.6" cy="50.6" r="1.7" fill="#fff"/>
+  <ellipse cx="48.8" cy="53" rx="5.4" ry="7.2" fill="#101110"/>
+  <circle cx="47.2" cy="50.6" r="1.7" fill="#fff"/>
 </svg>
