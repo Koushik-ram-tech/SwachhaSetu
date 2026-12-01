@@ -10,7 +10,7 @@ SwachhaSetu is an independent MCA research prototype. It is not a BBMP, BSWML, G
 
 ## Current stage
 
-Stage 0 research remains in `docs/`. Stage 1 is the local application foundation. Stage 2 adds the Ejipura text extract, simulated working days, workforce, fleet, facilities, and routine tasks. Stage 3 adds a synthetic road graph, OR-Tools workforce and routing, a separate compactor step, and an independent validator. Stage 3.1 solves a selected operational scenario, generates a synchronized cleanup, and keeps compactor trips continuous. Stage 3.2 routes one simulated scenario on a local OpenStreetMap extract from BBBike. Synthetic benchmarks remain. Stage 3.3 restyles the interface with the petroleum and ivory palette, light and dark themes, and the SetuPulse diagram. Stage 4 has not started. No vision model is trained, and no AWS or hosted Supabase project exists.
+Stage 0 research remains in `docs/`. Stage 1 is the local application foundation. Stage 2 adds the Ejipura text extract, simulated working days, workforce, fleet, facilities, and routine tasks. Stage 3 adds a synthetic road graph, OR-Tools workforce and routing, a separate compactor step, and an independent validator. Stage 3.1 solves a selected operational scenario, generates a synchronized cleanup, and keeps compactor trips continuous. Stage 3.2 routes one simulated scenario on a local OpenStreetMap extract from BBBike. Synthetic benchmarks remain. Stage 3.3 restyles the interface with the petroleum and ivory palette, light and dark themes, and the SetuPulse diagram. Stage 4 adds citizen photograph complaints, private storage, supervisor verification, and a verified cleanup task that does not dispatch. No vision model is trained, and no AWS or hosted Supabase project exists.
 
 Read these first:
 
@@ -77,4 +77,4 @@ Python 3.11.9, FastAPI 0.165.0, Node v24.12.0, npm 11.6.2, React 19.3.1, TypeScr
 
 ## Stack still waiting
 
-Leaflet, OR-Tools, NetworkX, OSMnx, and PyTorch are not installed. Inference, when it arrives, is a CPU path. Training stays a separate job. A later stage may host the containers on AWS and keep the database on hosted Supabase. That needs a written cost estimate and a separate approval. Amazon RDS and Cognito are not substitutes for Supabase.
+Leaflet, OR-Tools, NetworkX, and Pillow are in use locally. OSMnx and PyTorch are not installed. Inference, when it arrives, is a CPU path. Training stays a separate job. A later stage may host the containers on AWS and keep the database on hosted Supabase. That needs a written cost estimate and a separate approval. Amazon RDS and Cognito are not substitutes for Supabase.

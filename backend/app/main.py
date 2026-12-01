@@ -11,6 +11,8 @@ from app.stage2.routes import register as register_stage2
 from app.stage2.routes import router as stage2_router
 from app.stage3.routes import register as register_stage3
 from app.stage3.routes import router as stage3_router
+from app.stage4.routes import register as register_stage4
+from app.stage4.routes import router as stage4_router
 
 app = FastAPI(title="SwachhaSetu API", version="0.1.0")
 settings = get_settings()
@@ -142,3 +144,5 @@ register_stage2(current_user)
 app.include_router(stage2_router)
 register_stage3(current_user)
 app.include_router(stage3_router)
+register_stage4(current_user)
+app.include_router(stage4_router)

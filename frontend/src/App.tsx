@@ -18,6 +18,8 @@ import { PlannerPage } from "./pages/operations/PlannerPage.tsx"
 import { ProvenancePage } from "./pages/operations/ProvenancePage.tsx"
 import { TasksPage } from "./pages/operations/TasksPage.tsx"
 import { WorkforcePage } from "./pages/operations/WorkforcePage.tsx"
+import { CitizenComplaintDetailPage, CitizenComplaintsPage } from "./pages/CitizenComplaintsPage.tsx"
+import { SupervisorComplaintDetailPage, SupervisorComplaintsPage } from "./pages/operations/ComplaintsPage.tsx"
 import { ReportWastePage } from "./pages/ReportWastePage.tsx"
 import { RoleHomePage } from "./pages/RoleHomePage.tsx"
 import { SignInPage } from "./pages/SignInPage.tsx"
@@ -41,15 +43,8 @@ export function AppRoutes() {
         <Route element={<RoleShell role="citizen" />}>
           <Route index element={<RoleHomePage role="citizen" />} />
           <Route path="report" element={<ReportWastePage />} />
-          <Route
-            path="complaints"
-            element={
-              <PlannedState
-                title="My complaints"
-                detail="Complaint history and status updates are not stored yet."
-              />
-            }
-          />
+          <Route path="complaints" element={<CitizenComplaintsPage />} />
+          <Route path="complaints/:complaintId" element={<CitizenComplaintDetailPage />} />
           <Route path="profile" element={<ProfilePage />} />
         </Route>
       </Route>
@@ -62,7 +57,8 @@ export function AppRoutes() {
           <Route path="tasks" element={<TasksPage />} />
           <Route path="blocks" element={<BlocksPage />} />
           <Route path="provenance" element={<ProvenancePage />} />
-          <Route path="complaints" element={<PlannedState title="Complaints" detail="Supervisor verification of citizen reports is a later stage." />} />
+          <Route path="complaints" element={<SupervisorComplaintsPage />} />
+          <Route path="complaints/:complaintId" element={<SupervisorComplaintDetailPage />} />
           <Route path="planner" element={<PlannerPage />} />
           <Route path="recovery" element={<PlannedState title="Disruption recovery" detail="Absence and breakdown recovery are a later stage." />} />
           <Route path="facilities" element={<FacilitiesPage />} />

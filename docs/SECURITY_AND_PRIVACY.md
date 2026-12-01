@@ -1,30 +1,34 @@
 # Security and privacy
 
-Security starts in Stage 1. The design below is the requirement. It is not yet implemented.
+Security starts in Stage 1. Stage 4 complaint rows and photographs follow the rules below. They are implemented in local migrations and FastAPI.
 
 ## Access
 
 - Supabase Auth issues the session. FastAPI validates the JWT and checks the role and ward again. RLS is not the only control.
 - Policies deny by default.
-- A citizen reads and updates only their own complaints and permitted status fields.
-- A worker reads their approved assignments. A driver reads their approved route.
-- A supervisor reads one assigned ward.
+- A citizen reads and updates only their own complaints and permitted status fields. Citizens cannot set supervisor fields or raise their role.
+- A worker and a driver cannot list complaints. Cross-ward supervisors cannot read Ejipura complaints.
+- A supervisor reads complaints in an assigned ward, or research-extent reports with no ward yet if they can access the Ejipura pilot ward.
 - An administrator is seeded. Profile updates cannot insert a privileged role.
-- Realtime subscriptions use the same policies.
-- Service-role credentials and database passwords are server environment variables. `.env.example` will contain placeholders when Stage 1 starts. Secrets are gitignored.
+- Service-role credentials and database passwords are server environment variables. `.env.example` contains placeholders. Secrets are gitignored. The production frontend bundle does not contain the service-role key.
+- `SUPABASE_SERVICE_ROLE_KEY` is used only to upload, download, or delete objects in `complaint-photographs` after FastAPI has validated the JWT, role, and complaint-row authorization. It is not used to write complaint, history, or audit rows.
 
 ## Photographs
 
-Citizen images and cleanup evidence are untrusted. The pipeline limits size and declared type, decodes the image, removes EXIF, and stores the supervisor-confirmed location separately from any GPS that was embedded in the file. Buckets are private. URLs are signed and short-lived.
+Citizen images are untrusted. FastAPI limits size to 5 MB, decodes JPEG/PNG/WebP with Pillow, rejects other formats, resizes bounds 32–4096 px, re-encodes JPEG, and drops EXIF. Confirmed coordinates are stored on `complaints`, not in the file. Bucket `complaint-photographs` is private. Authenticated clients cannot insert, update, or delete objects in that bucket. The API uploads and downloads with the service-role key. Photograph bytes are returned only after a complaint-row authorization check. Failed complaint inserts delete the uploaded object. Direct anonymous public URLs are refused.
+
+## Complaint lifecycle
+
+Illegal status jumps are rejected by a BEFORE trigger and by the API. Status history and `audit_logs` rows for complaints are written by a SECURITY DEFINER trigger. Authenticated clients cannot insert, update, or impersonate those records. Cleanup-task creation locks the complaint row, is unique on `source_complaint_id`, and is idempotent. Citizens cannot verify their own reports.
 
 ## Abuse and consistency
 
-Complaint creation is rate-limited when the API exists. Approvals are conditional updates on the plan version so two concurrent approvals cannot both succeed. Task assignment is idempotent on the plan version and task id.
+Complaint creation uses an idempotency key per reporter and a 24-hour cap (`COMPLAINT_DAILY_LIMIT`, default 20). Exceeding the cap returns HTTP 429. Uploads stop at 5 MB plus a small multipart allowance and return HTTP 413. Approvals remain conditional on the plan fingerprint. Adding a verified cleanup task changes scenario inputs, so an existing approved plan becomes stale. That is required. Dynamic insertion into a live route is Stage 6.
 
 ## People and places
 
-Demonstration workers have synthetic names. The prototype does not submit complaints to 1533, WhatsApp, Fix My Street, or any government endpoint. It does not send SMS. It does not call a live municipal GPS or attendance system.
+Demonstration workers have synthetic names. Test photographs are synthetic color blocks. The prototype does not submit complaints to 1533, WhatsApp, Fix My Street, or any government endpoint. It does not send SMS. It does not call a live municipal GPS or attendance system.
 
 ## Tests that must fail closed
 
-A citizen reading another citizen's complaint, a citizen writing their own role, a worker editing another worker's assignment, a driver opening another route, a supervisor opening another ward, an approval of an invalid plan, an anonymous storage read, and an unauthorized realtime subscription.
+A citizen reading another citizen's complaint, a citizen writing their own role, a worker listing complaints, a supervisor opening another ward, an anonymous storage read, a forged audit or status-history insert, a self-verification PATCH, an invalid complaint transition, a second cleanup task for the same complaint, and a report after the daily cap.

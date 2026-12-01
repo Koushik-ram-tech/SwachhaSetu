@@ -14,10 +14,12 @@ class Settings(BaseSettings):
 
     supabase_url: str
     supabase_anon_key: str
+    supabase_service_role_key: str = ""
     supabase_jwt_secret: str = ""
     jwt_audience: str = "authenticated"
     cors_origins: str
     database_url: str = ""
+    complaint_daily_limit: int = 20
 
     @property
     def issuer(self) -> str:

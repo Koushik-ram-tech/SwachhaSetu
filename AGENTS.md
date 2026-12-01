@@ -4,7 +4,7 @@ Work only in `/Users/koushikram/Documents/SwachhaSetu`. Do not create a nested p
 
 ## Stage gate
 
-Stage 3 optimization is the current baseline. Do not start Stage 4, train a vision model, install PyTorch, create a hosted Supabase project, create AWS resources, or enable billing unless the user explicitly authorizes that step. Do not treat the Ejipura text extract as a page-verified PDF import. The binary retrieval remains blocked. The road graph used for routing is synthetic unless a later run stores an OpenStreetMap extract with its own checksum.
+Stage 4 complaint capture is the current baseline. Do not start Stage 5, train a vision model, install PyTorch, download TACO or AerialWaste, create a hosted Supabase project, create AWS resources, or enable billing unless the user explicitly authorizes that step. Do not treat the Ejipura text extract as a page-verified PDF import. The binary retrieval remains blocked. The road graph used for routing is synthetic unless a later run stores an OpenStreetMap extract with its own checksum.
 
 The authoritative end-to-end test is the 17-step demonstration in `docs/PROJECT_SPECIFICATION.md`. Later stages implement that path in order. Do not add dashboards ahead of it.
 

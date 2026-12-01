@@ -8,3 +8,5 @@ psycopg[binary]==3.3.9
 pytest==9.2.0
 ortools==9.15.6755
 networkx==3.6.1
+pillow==11.3.0
+python-multipart==0.0.20

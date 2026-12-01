@@ -55,11 +55,11 @@ const TRACES = [
 ]
 
 const RESOURCES: { id: string; label: string; x: number; y: number; traces: number[]; glyph: string; copy: string }[] = [
-  { id: "citizens", label: "Citizens", glyph: "◉", x: 126, y: 236, traces: [0, 2], copy: "Citizens report waste concerns. Photograph reporting is still planned." },
+  { id: "citizens", label: "Citizens", glyph: "◉", x: 126, y: 236, traces: [0, 2], copy: "Citizens report waste concerns after signing in. This is not a municipal filing." },
   { id: "workforce", label: "Workforce", glyph: "☰", x: 148, y: 470, traces: [1, 5], copy: "Sanitation teams are planned with the day’s vehicles, not after them." },
   { id: "fleet", label: "Fleet", glyph: "▷", x: 54, y: 356, traces: [4], copy: "Collection vehicles are assigned on simulated routes." },
   { id: "facilities", label: "Facilities", glyph: "▣", x: 126, y: 640, traces: [3], copy: "Transfer points and processing sites close the collection loop." },
-  { id: "citizens", label: "Citizens", glyph: "··", x: 200, y: 142, traces: [0, 2], copy: "Citizens report waste concerns. Photograph reporting is still planned." },
+  { id: "citizens", label: "Citizens", glyph: "··", x: 200, y: 142, traces: [0, 2], copy: "Citizens report waste concerns after signing in. This is not a municipal filing." },
   { id: "workforce", label: "Workforce", glyph: "◦", x: 410, y: 160, traces: [1, 5], copy: "Sanitation teams are planned with the day’s vehicles, not after them." },
 ]
 
@@ -488,7 +488,7 @@ export function HomeLanding() {
           <div className="mfl-stats">
             <div className="mfl-statnum mfl-rise">
               <p className="mfl-statnum-v">Citizens</p>
-              <p className="mfl-statnum-l">Register here. Photograph complaints are still planned.</p>
+              <p className="mfl-statnum-l">Register here, then photograph a concern from the citizen workspace.</p>
             </div>
             <div className="mfl-statnum mfl-rise">
               <p className="mfl-statnum-v">Teams</p>
@@ -500,8 +500,8 @@ export function HomeLanding() {
             </div>
           </div>
           <div className="mfl-steps">
-            <Step n="01" title="Report" state="Planned" detail="A citizen photograph and location." />
-            <Step n="02" title="Verify" state="Planned" detail="A supervisor reviews the concern." />
+            <Step n="01" title="Report" state="Available" detail="A citizen photograph and location." />
+            <Step n="02" title="Verify" state="Available" detail="A supervisor reviews the concern." />
             <Step n="03" title="Plan" state="Available" detail="A simulated route for the selected day." />
             <Step n="04" title="Collect" state="Available" detail="Workforce, fleet and facilities on that day." />
             <Step n="05" title="Resolve" state="Planned" detail="Status back to the citizen." />

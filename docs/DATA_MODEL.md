@@ -50,7 +50,7 @@ Every operational row has `provenance` and, where relevant, `boundary_version`. 
 
 ## State transitions
 
-Complaint: `submitted`, `under_review`, `verified`, `rejected`, `scheduled`, `resolved`, `reopened`. A citizen can create and read their own complaint. Verification and resolution are supervisor actions.
+Complaint (Stage 4, stored): `submitted`, `under_review`, `needs_clarification`, `verified`, `rejected`, `cleanup_task_created`. A citizen creates and reads their own complaint and may add a clarification only while the status is `needs_clarification`. Supervisors and administrators perform review, rejection, verification, and cleanup-task creation. `scheduled` and `resolved` remain later-stage states and are not written in Stage 4.
 
 Incident: `candidate`, `verified`, `merged`, `recurrence`, `closed`. Merge keeps the original complaint rows and links them. Recurrence is a new incident that points at a closed one.
 
@@ -87,3 +87,14 @@ Audit rows and plan versions are kept for the research record. Raw images follow
 Large graphs stay out of these rows. The hand-checked graph has 7 nodes and 9 edges. The research grid has 16 nodes and 42 edges.
 
 Stage 3.1 migration `20261202023000_stage31_inputs.sql` adds `reposition_from`, `reposition_minutes`, and `reposition_distance_m` to `plan_secondary`, and `task_key` to `operational_locations`. `scenario_input_fingerprint` hashes workers, attendance, shifts, vehicle availability, capacity, current load, crews, facility availability, demands, task identity, locations, and requirements. `approve_operational_plan` compares the plan with that live fingerprint. Triggers refresh the stored snapshot when those rows change. `collection_tasks.estimated_quantity` remains null.
+
+## Stage 4 tables
+
+Migrations `20261202140000_stage4_complaints.sql` and `20261202150000_stage4_audit_insert.sql`.
+
+- `complaints`: reference, reporter, description, citizen-selected coordinates, location source, `in_research_extent`, location verification (`citizen_selected` | `outside_study_area` | `supervisor_assigned`), optional context ward, supervisor-assigned ward, status, citizen-visible notes, supervisor-only notes, clarification fields, verified waste and resource requirements, service window, `cleanup_task_id`, idempotency key.
+- `complaint_images`: private storage path, decoded size, SHA-256 of the re-encoded JPEG, `exif_stripped`. `perceptual_hash` is nullable for later work.
+- `complaint_status_history`: actor, from/to status, internal reason, citizen-visible note.
+- `complaint_duplicate_candidates`: unused stub for later hash or embedding review. No automatic merge.
+
+`collection_tasks.source_complaint_id` is unique. Provenance may be `synthetic_simulation` or `citizen_verified_complaint`. Optional kilograms, if a supervisor supplies them, go to `optimization_demands` with provenance `supervisor_confirmed`. They never fill `collection_tasks.estimated_quantity`.

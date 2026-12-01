@@ -146,10 +146,33 @@ Stage 0 itself did not install or start these tools. Stage 1 did, locally only.
 | SetuPulse | PASS | Homepage diagram with pointer shift, travelling signals, click pulse, reduced motion, and an off-screen pause. It is labelled as an illustration. |
 | Theme | PASS | Light, dark, and system. Choice stored in `swachhasetu.theme` and applied before paint. |
 | Public homepage | ACCEPTED | Fintech composition, LiveOrb, truck, miniature vehicles, and collection-route demonstration. Not redesigned in Step 5. |
-| Authenticated application | IN REVIEW | Sign-in, registration, role shells, and the five role workspaces were rebuilt in Step 5. Final verification captures are in `docs/stage3.3-screenshots/final/`. Stage 3.3 is not marked complete until explicit user approval. |
+| Authenticated application | IN REVIEW | Sign-in, registration, role shells, and the five role workspaces were rebuilt in Step 5. Final verification captures are in `docs/stage3.3-screenshots/final/`. Stage 3.3 is not marked complete until explicit user approval. This Stage 4 security pass did not change that status and did not redesign those screens. |
 | Viewport check 320–1920 | PASS | Public, auth, five roles, tables, and planner inspected in light (and dark at 390/1440). A 30 px public-header overflow at 320 px was fixed. Remaining table and strip overflow is intentional horizontal scroll. |
-| Stage 4 not started | PASS | Citizen report remains a disabled layout preview. No submission, training, or hosted resources. |
+| Stage 4 not started | SUPERSEDED | Stage 4 complaint capture is implemented. Stage 3.3 remains awaiting explicit user approval. |
+
+## Stage 4 checklist
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| Existing Stage 3.3 identity kept | PASS | Homepage, LiveOrb, truck, palette, and role shells unchanged except complaint copy and routes. Stage 3.3 is still not marked complete. |
+| Complaint schema | PASS | `20261202140000_stage4_complaints.sql`, `20261202150000_stage4_audit_insert.sql`. |
+| Private photograph bucket | PASS | `complaint-photographs` is not public. API uses the service-role key. Restrictive storage policies block client writes. |
+| Citizen report | PASS | Working form with photograph, Leaflet location, review, stored reference. |
+| Citizen tracking | PASS | My complaints lists stored rows and status history without supervisor notes. |
+| Supervisor verification | PASS | Review, clarification, rejection, requirement form, hazard confirmation. |
+| Cleanup task | PASS | Unique `source_complaint_id`. No dispatch. Scenario fingerprint can go stale. |
+| Location labelling | PASS | Research-extent flag is not an official Ward 148 claim. |
+| Authorization | PASS | Citizen isolation, cross-ward denial, worker/driver 403, anon 401, rest insert denied. |
+| Automated tests | PASS | Backend 55 passed. Frontend unit 6 passed. Playwright 18 passed (`--workers=1`). Typecheck, oxlint warnings-only, production build passed. |
+| Screenshots | PASS | `docs/stage4-screenshots/` desktop and Pixel 5. |
+| Audit log integrity | PASS | Direct authenticated insert on `audit_logs` and `complaint_status_history` is revoked. A SECURITY DEFINER trigger writes those rows. Forged REST inserts are refused. |
+| Service-role scope | PASS | Storage I/O only, after JWT/role/row checks. Key absent from gitignored `.env` tracking and from the production bundle. |
+| Transaction / concurrency | PASS | Complaint and task writes share a transaction. Cleanup-task uses `FOR UPDATE` and unique `source_complaint_id`. Concurrent creates leave one task. |
+| Photograph limits | PASS | Streamed 5 MB cap (HTTP 413), Pillow decode, EXIF strip, cross-citizen and cross-ward denial. |
+| Submission cap | PASS | `COMPLAINT_DAILY_LIMIT` (default 20 / 24 hours). HTTP 429 when exceeded. |
+| Stage 5 not started | PASS | No TACO, no PyTorch, no fabricated detector. |
+| Stage 6 not started | PASS | No dynamic insertion or disruption recovery. |
 
 ## Next step
 
-Stage 4 has not started. The proposed next scope is citizen complaint submission and supervisor verification. It begins only with an explicit approval. AWS hosting remains Stage 8 and still requires a cost estimate, infrastructure specification, security strategy, cleanup procedure, acceptance criteria, and a separate approval before any resource is created.
+Stage 5 (vision training) starts only with an explicit approval. AWS hosting remains Stage 8 and still requires a cost estimate, infrastructure specification, security strategy, cleanup procedure, acceptance criteria, and a separate approval before any resource is created.

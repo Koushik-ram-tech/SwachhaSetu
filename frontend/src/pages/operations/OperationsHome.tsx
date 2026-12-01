@@ -78,9 +78,14 @@ function SummaryPanel({ scenarioId, title }: { scenarioId: string; title: string
         ))}
       </dl>
       {title === "Supervisor overview" ? (
-        <Link to="/app/supervisor/planner" className="btn btn-primary w-fit">
-          Continue to planning
-        </Link>
+        <div className="flex flex-wrap gap-3">
+          <Link to="/app/supervisor/complaints" className="btn btn-primary w-fit">
+            Review complaints
+          </Link>
+          <Link to="/app/supervisor/planner" className="btn btn-ghost w-fit">
+            Continue to planning
+          </Link>
+        </div>
       ) : null}
       <div className="surface px-4 py-4">
         <h2 className="text-lg text-forest">Available workers by role</h2>

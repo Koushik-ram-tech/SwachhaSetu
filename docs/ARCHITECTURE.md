@@ -8,10 +8,9 @@ flowchart LR
   supervisor[Supervisor browser] --> ui
   ui --> auth[Supabase Auth]
   ui --> db[Postgres and PostGIS]
-  ui --> files[Private Storage]
   ui --> api[FastAPI]
   api --> db
-  api --> files
+  api --> files[Private Storage]
   api --> solver[OR-Tools planner]
   api --> vision[PyTorch detector]
   solver --> matrix[Cached road matrix]
@@ -76,6 +75,12 @@ Configuration is environment-driven. Frontend and API URLs come from environment
 The supervisor route planner calls FastAPI. The solver runs inside the request threadpool, with a time limit, and does not use Redis or Celery. OR-Tools CP-SAT assigns crews. OR-Tools Routing builds one tour per waste stream. A bounded insertion step places a vehicle-required cleanup on that tour and books the sanitation workers for the same interval. Remaining sweeps are assigned around those bookings. Compactor trips then walk from the vehicle's current location, including empty repositioning. `validate.py` checks the plan without reading the solver status.
 
 `POST /optimization/scenarios/{id}/prepare` and `POST /optimization/scenarios/{id}/solve` use the selected Stage 2 scenario. `POST /optimization/benchmarks/{case}` remains the research path. Leaflet 1.9.4 draws a polyline only when the stored network kind is `openstreetmap` and the API has returned the imported edge geometry. A synthetic network is listed as a stop sequence and is not drawn over map tiles. The stop table remains available if the background tiles do not load.
+
+## Stage 4 complaints
+
+Citizen reports go through FastAPI. The browser does not write to Storage. Photographs are decoded, re-encoded as JPEG, and stored in the private `complaint-photographs` bucket using the service-role key on the API. Confirmed coordinates are columns on `complaints`, not EXIF. Membership of the Nominatim Ejipura box is `in_research_extent`. It is not an official Ward 148 assignment. A supervisor assigns `assigned_ward_id` at verification.
+
+Permitted statuses are `submitted`, `under_review`, `needs_clarification`, `verified`, `rejected`, and `cleanup_task_created`. Future scheduling states exist only as later-stage work. After verification, `POST /complaints/{id}/cleanup-task` inserts a `roadside_cleanup` collection task with provenance `citizen_verified_complaint`. That insert refreshes the scenario fingerprint. It does not dispatch a crew and it does not approve a plan. Duplicate-candidate rows exist for later review and are unused.
 
 ## What Stage 0 did not build
 

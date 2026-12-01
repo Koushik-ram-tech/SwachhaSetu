@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test"
 const password = "LocalDev-148"
 
 test("supervisor runs and approves a hand-checked plan", async ({ page }, testInfo) => {
+  test.setTimeout(60_000)
   await page.goto("/sign-in")
   await page.getByLabel("Email").fill("supervisor@swachhasetu.local")
   await page.getByLabel("Password").fill(password)

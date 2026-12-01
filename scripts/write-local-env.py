@@ -29,7 +29,7 @@ def status_env() -> dict[str, str]:
 
 def main() -> int:
     values = status_env()
-    required = ["API_URL", "ANON_KEY", "JWT_SECRET", "DB_URL"]
+    required = ["API_URL", "ANON_KEY", "SERVICE_ROLE_KEY", "JWT_SECRET", "DB_URL"]
     missing = [key for key in required if not values.get(key)]
     if missing:
         print("supabase status did not include: " + ", ".join(missing), file=sys.stderr)
@@ -52,10 +52,12 @@ def main() -> int:
             [
                 f"SUPABASE_URL={values['API_URL']}",
                 f"SUPABASE_ANON_KEY={values['ANON_KEY']}",
+                f"SUPABASE_SERVICE_ROLE_KEY={values['SERVICE_ROLE_KEY']}",
                 f"SUPABASE_JWT_SECRET={values['JWT_SECRET']}",
                 "JWT_AUDIENCE=authenticated",
                 "CORS_ORIGINS=http://127.0.0.1:5173,http://localhost:5173",
                 f"DATABASE_URL={values['DB_URL']}",
+                "COMPLAINT_DAILY_LIMIT=20",
                 "",
             ]
         )

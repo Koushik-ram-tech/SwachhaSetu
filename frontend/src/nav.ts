@@ -9,8 +9,8 @@ export type NavItem = {
 export const navigation: Record<AppRole, NavItem[]> = {
   citizen: [
     { label: "Overview", to: "/app/citizen", planned: false },
-    { label: "Report waste", to: "/app/citizen/report", planned: true },
-    { label: "My complaints", to: "/app/citizen/complaints", planned: true },
+    { label: "Report waste", to: "/app/citizen/report", planned: false },
+    { label: "My complaints", to: "/app/citizen/complaints", planned: false },
     { label: "Profile", to: "/app/citizen/profile", planned: false },
   ],
   supervisor: [
@@ -20,7 +20,7 @@ export const navigation: Record<AppRole, NavItem[]> = {
     { label: "Collection tasks", to: "/app/supervisor/tasks", planned: false },
     { label: "Collection blocks", to: "/app/supervisor/blocks", planned: false },
     { label: "Provenance", to: "/app/supervisor/provenance", planned: false },
-    { label: "Complaints", to: "/app/supervisor/complaints", planned: true },
+    { label: "Complaints", to: "/app/supervisor/complaints", planned: false },
     { label: "Route planner", to: "/app/supervisor/planner", planned: false },
     { label: "Disruption recovery", to: "/app/supervisor/recovery", planned: true },
     { label: "Facilities", to: "/app/supervisor/facilities", planned: false },

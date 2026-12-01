@@ -122,3 +122,9 @@ A BBBike OSM XML extract was placed at `data/cache/stage3/ejipura.osm` on 1 Dece
 The drive graph keeps 4,651 nodes and 10,193 directed edges. Footways, paths, steps, tracks, construction, private roads, and prohibited motor access are excluded. Six turn restrictions are counted and not enforced. This extract has no `junction=roundabout` tag. One-way roads, including a roundabout tag when present, stay directed. Contributor usernames are not copied into the graph. Travel time uses 30 km/h where maxspeed is absent. It is not live traffic.
 
 Synthetic benchmarks stay on their own graphs. Scenario `ops-road-demo` snaps simulated tasks to accessible nodes in the largest strongly connected component. On that scenario the proposed method validated as `feasible` with primary distance 2,602 m and loaded secondary distance 1,785 m. Baseline A and Baseline B missed the mandatory cleanup, so their 2,364 m primary distance is not an improvement. The earlier synthetic experiment numbers are unchanged.
+
+## D21. Stage 4 complaints and private photographs
+
+Citizen reports are research records. They are not 1533 filings. The Nominatim Ejipura box is stored as `in_research_extent` only. A supervisor must assign a ward. Photographs never set kilograms, team size, or dispatch. Optional kilograms, if typed by a supervisor, go to `optimization_demands` and leave `collection_tasks.estimated_quantity` null. Duplicate-candidate storage exists and is unused. Vision training is not part of this stage.
+
+The API owns Storage I/O. The frontend never receives the service-role key. Creating a verified cleanup task is allowed to stale an approved plan because the scenario inputs changed. Replanning remains Stage 6.

@@ -18,21 +18,21 @@ export function RoleHomePage({ role }: { role: AppRole }) {
         <div>
           <p className="app-page-kicker">Citizen</p>
           <h1 className="app-page-title">Citizen overview</h1>
-          <p className="app-page-lead">Hello {auth.account?.displayName}. You can keep an account here. Photograph reporting is still planned.</p>
+          <p className="app-page-lead">Hello {auth.account?.displayName}. You can photograph accumulated waste and track the stored status of that report. This is not a municipal filing.</p>
         </div>
         <article className="surface p-5">
           <h2 className="text-lg text-forest">Ward</h2>
           {wards.length === 0 ? <p className="mt-2 text-teal">No ward is assigned to this account.</p> : wards.map((ward) => <p key={ward.id} className="mt-2">{ward.name}</p>)}
         </article>
         <Link to="/app/citizen/report" className="surface block p-5">
-          <p className="text-xs font-semibold uppercase tracking-wide text-amber">Planned</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-amber">Available</p>
           <h2 className="mt-1 text-lg text-forest">Report waste</h2>
-          <p className="mt-1 text-sm text-teal">Photograph, location, and tracking arrive in a later stage.</p>
+          <p className="mt-1 text-sm text-teal">Photograph, confirm a location, and receive a stored reference.</p>
         </Link>
         <Link to="/app/citizen/complaints" className="surface block p-5">
-          <p className="text-xs font-semibold uppercase tracking-wide text-amber">Planned</p>
+          <p className="text-xs font-semibold uppercase tracking-wide text-amber">Available</p>
           <h2 className="mt-1 text-lg text-forest">My complaints</h2>
-          <p className="mt-1 text-sm text-teal">No complaint history is stored yet.</p>
+          <p className="mt-1 text-sm text-teal">Track the stored status of reports you submitted.</p>
         </Link>
         <Link to="/app/citizen/profile" className="btn btn-primary w-full">
           Open profile
