@@ -15,6 +15,16 @@ const DEMO_ACCOUNTS = [
   { label: "Driver", email: "driver@swachhasetu.local" },
   { label: "Administrator", email: "administrator@swachhasetu.local" },
 ]
+// Fictional Ejipura demonstration team (backend/app/ops/demo_setup.py). Not real municipal staff.
+const EJIPURA_TEAM = [
+  { label: "Supervisor, Ejipura", email: "lakshmi.narasimhaiah@demo.swachhasetu.local" },
+  { label: "Supervisor, NGV", email: "ravi.gowda@demo.swachhasetu.local" },
+  { label: "Pourakarmika", email: "manjula.venkatesh@demo.swachhasetu.local" },
+  { label: "Pourakarmika 2", email: "shivamma.krishnappa@demo.swachhasetu.local" },
+  { label: "Auto-tipper driver", email: "suresh.babu@demo.swachhasetu.local" },
+  { label: "Standby driver", email: "kiran.kumar@demo.swachhasetu.local" },
+  { label: "Citizen", email: "kavitha.rao@demo.swachhasetu.local" },
+]
 
 export function SignIn() {
   const auth = useAuth()
@@ -87,7 +97,25 @@ export function SignIn() {
         <p className="text-center text-xs text-muted">Staff accounts are created by the administrator.</p>
         {import.meta.env.DEV ? (
           <div className="grid gap-2 rounded-2xl border border-dashed border-line p-3" data-testid="demo-accounts">
-            <p className="text-xs font-bold text-muted">Local demo: open the app as</p>
+            <p className="text-xs font-bold text-muted">Ejipura demonstration team (fictional):</p>
+            <div className="flex flex-wrap gap-1.5">
+              {EJIPURA_TEAM.map((demo) => (
+                <button
+                  key={demo.email}
+                  type="button"
+                  className="chip cursor-pointer hover:bg-sand"
+                  disabled={busy}
+                  onClick={() => {
+                    setEmail(demo.email)
+                    setPassword(DEMO_PASSWORD)
+                    void go(demo.email, DEMO_PASSWORD)
+                  }}
+                >
+                  {demo.label}
+                </button>
+              ))}
+            </div>
+            <p className="text-xs font-bold text-muted">Local test accounts:</p>
             <div className="flex flex-wrap gap-1.5">
               {DEMO_ACCOUNTS.map((demo) => (
                 <button

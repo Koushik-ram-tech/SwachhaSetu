@@ -1,3 +1,4 @@
+import type { ReactNode } from "react"
 import { useApi } from "../../lib/useApi.ts"
 import { Badge, Card, ErrorNote, Loading, Page } from "../../ui/ui.tsx"
 
@@ -12,8 +13,30 @@ type Figure = {
   status_label: string
   title: string
   publisher: string
+  source: string
+  url: string | null
+  document_date: string | null
 }
-type Payload = { notice: string; figures: Figure[]; zones: { corporation_code: string; name: string }[] }
+type Source = { code: string; publisher: string; title: string; document_date: string | null; licence: string; status_label: string; note: string | null; url: string | null }
+type Payload = { notice: string; figures: Figure[]; zones: { corporation_code: string; name: string }[]; sources: Source[] }
+
+const day = (value: string | null) =>
+  value ? new Date(value).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" }) : "date not given"
+const STATUS_TEXT: Record<string, { label: string; tone: "good" | "plain" | "warn" }> = {
+  current: { label: "Current (latest published)", tone: "good" },
+  historical: { label: "Historical, not today's figure", tone: "plain" },
+  current_community_mapped: { label: "Community-mapped", tone: "warn" },
+}
+
+function SourceLink({ url, children }: { url: string | null; children: ReactNode }) {
+  return url ? (
+    <a href={url} target="_blank" rel="noreferrer noopener" className="font-bold underline">
+      {children} ↗
+    </a>
+  ) : (
+    <span className="font-bold">{children}</span>
+  )
+}
 type Coverage = { corporations: number; wards: number; wards_without_corporation: number; attribution: string }
 
 /** Published municipal figures, kept apart from what happens in SwachhaSetu. */
@@ -45,13 +68,16 @@ export function AdminReference() {
         return (
           <Card key={key} className="grid gap-2">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="font-extrabold">{first.title}</h2>
-              <Badge tone={status === "current" ? "good" : "plain"}>{status === "current" ? "Current" : "Historical"}</Badge>
+              <h2 className="font-extrabold">
+                <SourceLink url={first.url}>{first.title}</SourceLink>
+              </h2>
+              <Badge tone={STATUS_TEXT[status]?.tone ?? "plain"}>{STATUS_TEXT[status]?.label ?? status}</Badge>
             </div>
             <p className="text-xs text-muted">
-              {first.publisher}
-              {first.reference_date ? ` · as of ${new Date(first.reference_date).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}` : ""}
+              {first.publisher} · published {day(first.document_date)}
+              {first.reference_date ? ` · figures as of ${day(first.reference_date)}` : ""} · source {first.source}
             </p>
+            {status !== "current" ? <p className="text-xs text-muted">These numbers describe that year. They are not live municipal data.</p> : null}
             <ul className="grid gap-1 text-sm">
               {figures.map((figure) => (
                 <li key={`${figure.metric}-${figure.scope}`} className="flex justify-between gap-3 border-t border-line pt-1">
@@ -68,6 +94,26 @@ export function AdminReference() {
           </Card>
         )
       })}
+      {data.data?.sources.length ? (
+        <Card className="grid gap-2" data-testid="reference-sources">
+          <h2 className="font-extrabold">Sources</h2>
+          <ul className="grid gap-2 text-sm">
+            {data.data.sources.map((source) => (
+              <li key={source.code} className="grid gap-0.5 border-t border-line pt-2">
+                <span>
+                  <span className="text-muted">{source.code} · </span>
+                  <SourceLink url={source.url}>{source.title}</SourceLink>
+                </span>
+                <span className="text-xs text-muted">
+                  {source.publisher} · {day(source.document_date)} · {STATUS_TEXT[source.status_label]?.label ?? source.status_label} · {source.licence}
+                  {source.url ? "" : " · no public link recorded"}
+                </span>
+                {source.note ? <span className="text-xs text-muted">{source.note}</span> : null}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ) : null}
       {data.data?.zones.length ? (
         <Card className="grid gap-1">
           <h2 className="font-extrabold">Zones (GBA order, 11 Sep 2025)</h2>

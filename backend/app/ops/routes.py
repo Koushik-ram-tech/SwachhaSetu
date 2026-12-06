@@ -313,7 +313,7 @@ def figures(user: AuthenticatedUser = Depends(current_user)) -> dict[str, Any]:
         rows = connection.execute(
             """
             select figure.metric, figure.scope, figure.value, figure.unit, figure.reference_date, figure.status_label,
-              source.title, source.publisher, source.code
+              source.title, source.publisher, source.code, source.url, source.document_date
             from public.reference_figures as figure
             join public.reference_sources as source on source.code = figure.source_code
             order by figure.status_label, figure.metric, figure.scope
@@ -321,6 +321,12 @@ def figures(user: AuthenticatedUser = Depends(current_user)) -> dict[str, Any]:
         ).fetchall()
         zones = connection.execute(
             "select corporation_code, name, source_code, status_label from public.zones order by corporation_code, name"
+        ).fetchall()
+        sources = connection.execute(
+            """
+            select code, publisher, title, document_date, licence, status_label, note, url
+            from public.reference_sources order by document_date desc nulls last, code
+            """
         ).fetchall()
     return {
         "notice": "These are published reference figures. They are not today's attendance or fleet.",
@@ -338,10 +344,16 @@ def figures(user: AuthenticatedUser = Depends(current_user)) -> dict[str, Any]:
                 "status_label": row["status_label"],
                 "source": row["code"],
                 "title": row["title"],
+                "url": row["url"],
+                "document_date": row["document_date"].isoformat() if row["document_date"] else None,
             }
             for row in rows
         ],
         "zones": [dict(row) for row in zones],
+        "sources": [
+            {**row, "document_date": row["document_date"].isoformat() if row["document_date"] else None}
+            for row in sources
+        ],
     }
 
 
@@ -361,7 +373,9 @@ def coverage(user: AuthenticatedUser = Depends(require_admin)) -> dict[str, Any]
 
 
 @router.get("/wards")
-def search_wards(q: str = "", user: AuthenticatedUser = Depends(require_manager)) -> list[dict[str, Any]]:
+def search_wards(
+    q: str = "", corporation: UUID | None = None, user: AuthenticatedUser = Depends(require_manager)
+) -> list[dict[str, Any]]:
     term = q.strip()
     with _privileged() as connection:
         rows = connection.execute(
@@ -369,13 +383,25 @@ def search_wards(q: str = "", user: AuthenticatedUser = Depends(require_manager)
             select ward.id::text, ward.ward_no, ward.name, ward.name_kn, corp.name as corporation
             from public.gba_wards as ward
             left join public.corporations as corp on corp.id = ward.corporation_id
-            where %s = '' or ward.name ilike %s or ward.ward_no = %s or corp.name ilike %s
+            where (%s = '' or ward.name ilike %s or ward.ward_no = %s or corp.name ilike %s)
+              and (%s::uuid is null or ward.corporation_id = %s::uuid)
             order by corp.name nulls last, ward.ward_no nulls last, ward.name
-            limit 30
+            limit 40
             """,
-            (term, f"%{term}%", term, f"%{term}%"),
+            (term, f"%{term}%", term, f"%{term}%", corporation, corporation),
         ).fetchall()
     return rows
+
+
+@router.get("/corporations")
+def list_corporations(user: AuthenticatedUser = Depends(require_manager)) -> list[dict[str, Any]]:
+    with _privileged() as connection:
+        return connection.execute(
+            """
+            select corp.id::text, corp.name, (select count(*) from public.gba_wards where corporation_id = corp.id) as wards
+            from public.corporations as corp order by corp.name
+            """
+        ).fetchall()
 
 
 # --------------------------------------------------------------------------- administrator setup
@@ -385,7 +411,7 @@ def search_wards(q: str = "", user: AuthenticatedUser = Depends(require_manager)
 def list_providers(user: AuthenticatedUser = Depends(require_manager)) -> list[dict[str, Any]]:
     with _privileged() as connection:
         rows = connection.execute(
-            "select id::text, name, kind, notes, active from public.service_providers order by name"
+            "select id::text, name, kind, notes, active, record_class from public.service_providers order by active desc, name"
         ).fetchall()
     return rows
 
@@ -396,11 +422,46 @@ def create_provider(body: ProviderBody, user: AuthenticatedUser = Depends(requir
         row = connection.execute(
             """
             insert into public.service_providers (name, kind, notes) values (%s, %s, %s)
-            returning id::text, name, kind, notes, active
+            returning id::text, name, kind, notes, active, record_class
             """,
             (body.name.strip(), body.kind, (body.notes or "").strip() or None),
         ).fetchone()
     return row
+
+
+class ProviderUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=120)
+    kind: Literal["contractor", "operator", "government"] | None = None
+    notes: str | None = Field(default=None, max_length=300)
+    active: bool | None = None
+
+
+@router.patch("/service-providers/{provider_id}")
+def update_provider(provider_id: UUID, body: ProviderUpdate, user: AuthenticatedUser = Depends(require_admin)) -> dict[str, Any]:
+    return _patch_row("service_providers", provider_id, body.model_dump(exclude_unset=True), "That contractor was not found.")
+
+
+REQUIRED_COLUMNS = {"name", "title", "kind", "facility_type", "days", "active", "streams"}
+
+
+def _patch_row(table: str, row_id: UUID, values: dict[str, Any], missing: str) -> dict[str, Any]:
+    """Update listed columns of one administrator-managed record. Column names come from Pydantic models only."""
+    # Required columns cannot be cleared; optional ones (ward, vehicle, location, notes) can be set to null.
+    values = {key: value for key, value in values.items() if value is not None or key not in REQUIRED_COLUMNS}
+    if not values:
+        raise HTTPException(status_code=422, detail="Nothing to change.")
+    for key in ("name", "title", "notes", "street_notes", "citizen_note"):
+        if isinstance(values.get(key), str):
+            values[key] = values[key].strip() or None
+    columns = ", ".join(f"{column} = %({column})s" for column in values)
+    with _privileged() as connection:
+        row = connection.execute(
+            f"update public.{table} set {columns} where id = %(row_id)s returning id::text",
+            {**{key: (str(value) if isinstance(value, UUID) else value) for key, value in values.items()}, "row_id": str(row_id)},
+        ).fetchone()
+    if not row:
+        raise HTTPException(status_code=404, detail=missing)
+    return {"id": row["id"], **{key: (str(value) if isinstance(value, UUID) else value) for key, value in values.items()}}
 
 
 @router.get("/mustering-points")
@@ -408,11 +469,12 @@ def list_points(user: AuthenticatedUser = Depends(require_manager)) -> list[dict
     with _privileged() as connection:
         return connection.execute(
             """
-            select point.id::text, point.name, point.ward_id::text, ward.name as ward_name,
-              point.latitude, point.longitude, point.notes
+            select point.id::text, point.name, point.ward_id::text, ward.name as ward_name, ward.ward_no,
+              corp.name as corporation, point.latitude, point.longitude, point.notes, point.active, point.record_class
             from public.mustering_points as point
             left join public.gba_wards as ward on ward.id = point.ward_id
-            order by point.name
+            left join public.corporations as corp on corp.id = ward.corporation_id
+            order by point.active desc, point.name
             """
         ).fetchall()
 
@@ -430,6 +492,22 @@ def create_point(body: PointBody, user: AuthenticatedUser = Depends(require_admi
             (body.name.strip(), str(body.ward_id) if body.ward_id else None, body.latitude, body.longitude, body.notes),
         ).fetchone()
     return {"id": row["id"]}
+
+
+class PointUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=120)
+    ward_id: UUID | None = None
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
+    notes: str | None = Field(default=None, max_length=300)
+    active: bool | None = None
+
+
+@router.patch("/mustering-points/{point_id}")
+def update_point(point_id: UUID, body: PointUpdate, user: AuthenticatedUser = Depends(require_admin)) -> dict[str, Any]:
+    if (body.latitude is None) != (body.longitude is None):
+        raise HTTPException(status_code=422, detail="Enter both latitude and longitude, or neither.")
+    return _patch_row("mustering_points", point_id, body.model_dump(exclude_unset=True), "That mustering point was not found.")
 
 
 @router.get("/collection-areas")
@@ -462,8 +540,8 @@ def list_facilities(user: AuthenticatedUser = Depends(current_user)) -> list[dic
     with _privileged() as connection:
         rows = connection.execute(
             """
-            select id::text, name, facility_type, streams, latitude, longitude, source_code, verification, record_class
-            from public.facilities_ops order by record_class, name
+            select id::text, name, facility_type, streams, latitude, longitude, source_code, verification, record_class, active
+            from public.facilities_ops order by active desc, record_class, name
             """
         ).fetchall()
     return [{**row, "streams": list(row["streams"] or [])} for row in rows]
@@ -471,6 +549,8 @@ def list_facilities(user: AuthenticatedUser = Depends(current_user)) -> list[dic
 
 @router.post("/facilities", status_code=201)
 def create_facility(body: FacilityBody, user: AuthenticatedUser = Depends(require_admin)) -> dict[str, str]:
+    if not set(body.streams) <= STREAM_VALUES:
+        raise HTTPException(status_code=422, detail="Choose waste types from the list.")
     if (body.latitude is None) != (body.longitude is None):
         raise HTTPException(status_code=422, detail="Enter both latitude and longitude, or neither.")
     with _privileged() as connection:
@@ -485,14 +565,46 @@ def create_facility(body: FacilityBody, user: AuthenticatedUser = Depends(requir
     return {"id": row["id"]}
 
 
+class FacilityUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=160)
+    facility_type: Literal["plant", "dwcc", "landfill", "transfer", "cd_plant", "other"] | None = None
+    streams: list[str] | None = None
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
+    active: bool | None = None
+
+
+STREAM_VALUES = {"wet", "dry", "sanitary", "special_care", "construction_demolition"}
+
+
+@router.patch("/facilities/{facility_id}")
+def update_facility(facility_id: UUID, body: FacilityUpdate, user: AuthenticatedUser = Depends(require_admin)) -> dict[str, Any]:
+    if (body.latitude is None) != (body.longitude is None):
+        raise HTTPException(status_code=422, detail="Enter both latitude and longitude, or neither.")
+    if body.streams is not None and not set(body.streams) <= STREAM_VALUES:
+        raise HTTPException(status_code=422, detail="Choose waste types from the list.")
+    values = body.model_dump(exclude_unset=True)
+    if set(values) - {"active"}:
+        with _privileged() as connection:
+            row = connection.execute("select record_class from public.facilities_ops where id = %s", (str(facility_id),)).fetchone()
+        if row and row["record_class"] in ("historical_reference", "community_reference"):
+            raise HTTPException(status_code=409, detail="Reference records keep their published details. Add your own facility instead.")
+    return _patch_row("facilities_ops", facility_id, values, "That facility was not found.")
+
+
 @router.get("/routine-duties")
 def list_duties(user: AuthenticatedUser = Depends(require_manager)) -> list[dict[str, Any]]:
     with _privileged() as connection:
         if "administrator" not in user.roles:
             rows = connection.execute(
                 """
-                select duty.*, ward.name as ward_name, worker.display_name as worker_name, driver.display_name as driver_name
+                select duty.*, ward.name as ward_name, ward.ward_no, corp.name as corporation,
+                  worker.display_name as worker_name, driver.display_name as driver_name,
+                  vehicle.registration, point.name as mustering_point
                 from public.routine_duties as duty
+                left join public.corporations as corp on corp.id = (select corporation_id from public.gba_wards where id = duty.ward_id)
+                left join public.fleet_vehicles as vehicle on vehicle.id = duty.vehicle_id
+                left join public.mustering_points as point on point.id = duty.mustering_point_id
                 left join public.gba_wards as ward on ward.id = duty.ward_id
                 left join public.profiles as worker on worker.id = duty.worker_id
                 left join public.profiles as driver on driver.id = duty.driver_id
@@ -505,8 +617,13 @@ def list_duties(user: AuthenticatedUser = Depends(require_manager)) -> list[dict
         else:
             rows = connection.execute(
                 """
-                select duty.*, ward.name as ward_name, worker.display_name as worker_name, driver.display_name as driver_name
+                select duty.*, ward.name as ward_name, ward.ward_no, corp.name as corporation,
+                  worker.display_name as worker_name, driver.display_name as driver_name,
+                  vehicle.registration, point.name as mustering_point
                 from public.routine_duties as duty
+                left join public.corporations as corp on corp.id = (select corporation_id from public.gba_wards where id = duty.ward_id)
+                left join public.fleet_vehicles as vehicle on vehicle.id = duty.vehicle_id
+                left join public.mustering_points as point on point.id = duty.mustering_point_id
                 left join public.gba_wards as ward on ward.id = duty.ward_id
                 left join public.profiles as worker on worker.id = duty.worker_id
                 left join public.profiles as driver on driver.id = duty.driver_id
@@ -527,27 +644,41 @@ def list_duties(user: AuthenticatedUser = Depends(require_manager)) -> list[dict
             "end_time": row["end_time"].strftime("%H:%M") if row["end_time"] else None,
             "citizen_note": row["citizen_note"],
             "active": row["active"],
+            "record_class": row["record_class"],
+            "ward_id": str(row["ward_id"]) if row["ward_id"] else None,
+            "ward_no": row["ward_no"],
+            "corporation": row["corporation"],
+            "worker_id": str(row["worker_id"]) if row["worker_id"] else None,
+            "driver_id": str(row["driver_id"]) if row["driver_id"] else None,
+            "vehicle_id": str(row["vehicle_id"]) if row["vehicle_id"] else None,
+            "registration": row["registration"],
+            "mustering_point_id": str(row["mustering_point_id"]) if row["mustering_point_id"] else None,
+            "mustering_point": row["mustering_point"],
         }
         for row in rows
     ]
 
 
+def _check_duty_people(connection, kind: str, worker_id: UUID | None, driver_id: UUID | None) -> None:
+    for person_id, role in ((worker_id, "worker"), (driver_id, "driver")):
+        if person_id and not connection.execute(
+            """
+            select 1 from public.user_roles as link join public.roles as role on role.id = link.role_id
+            where link.user_id = %s and role.name = %s
+            """,
+            (str(person_id), role),
+        ).fetchone():
+            raise HTTPException(status_code=422, detail=f"Choose a {role} for the {role} field.")
+    if kind == "sweeping" and not worker_id:
+        raise HTTPException(status_code=422, detail="A sweeping duty needs a worker.")
+    if kind in ("collection", "transfer") and not driver_id:
+        raise HTTPException(status_code=422, detail="A collection or transfer duty needs a driver.")
+
+
 @router.post("/routine-duties", status_code=201)
 def create_duty(body: DutyBody, user: AuthenticatedUser = Depends(require_admin)) -> dict[str, str]:
     with _privileged() as connection:
-        for person_id, role in ((body.worker_id, "worker"), (body.driver_id, "driver")):
-            if person_id and not connection.execute(
-                """
-                select 1 from public.user_roles as link join public.roles as role on role.id = link.role_id
-                where link.user_id = %s and role.name = %s
-                """,
-                (str(person_id), role),
-            ).fetchone():
-                raise HTTPException(status_code=422, detail=f"Choose a {role} for the {role} field.")
-        if body.kind == "sweeping" and not body.worker_id:
-            raise HTTPException(status_code=422, detail="A sweeping duty needs a worker.")
-        if body.kind in ("collection", "transfer") and not body.driver_id:
-            raise HTTPException(status_code=422, detail="A collection or transfer duty needs a driver.")
+        _check_duty_people(connection, body.kind, body.worker_id, body.driver_id)
         row = connection.execute(
             """
             insert into public.routine_duties
@@ -575,23 +706,44 @@ def create_duty(body: DutyBody, user: AuthenticatedUser = Depends(require_admin)
 
 
 class DutyUpdate(BaseModel):
-    active: bool
+    """Every field is optional. A full edit sends the whole duty, as in DutyBody."""
+
+    active: bool | None = None
+    ward_id: UUID | None = None
+    title: str | None = Field(default=None, min_length=2, max_length=160)
+    street_notes: str | None = Field(default=None, max_length=500)
+    days: str | None = Field(default=None, pattern=r"^[1-7]{1,7}$")
+    worker_id: UUID | None = None
+    driver_id: UUID | None = None
+    vehicle_id: UUID | None = None
+    citizen_note: str | None = Field(default=None, max_length=300)
+    start_time: str | None = Field(default=None, pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
+    end_time: str | None = Field(default=None, pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
+    mustering_point_id: UUID | None = None
 
 
 @router.patch("/routine-duties/{duty_id}")
 def update_duty(duty_id: UUID, body: DutyUpdate, user: AuthenticatedUser = Depends(require_admin)) -> dict[str, Any]:
+    values = body.model_dump(exclude_unset=True)
+    if "days" in values and values["days"]:
+        values["days"] = "".join(sorted(set(values["days"])))
     with _privileged() as connection:
-        row = connection.execute(
-            "update public.routine_duties set active = %s where id = %s returning id::text, active",
-            (body.active, str(duty_id)),
-        ).fetchone()
-        if not row:
+        duty = connection.execute("select * from public.routine_duties where id = %s", (str(duty_id),)).fetchone()
+        if not duty:
             raise HTTPException(status_code=404, detail="That duty was not found.")
-        if not body.active:
+        if set(values) - {"active"}:
+            _check_duty_people(
+                connection, duty["kind"], values.get("worker_id", duty["worker_id"]), values.get("driver_id", duty["driver_id"])
+            )
+    row = _patch_row("routine_duties", duty_id, values, "That duty was not found.")
+    with _privileged() as connection:
+        if body.active is False or set(values) - {"active", "title", "street_notes", "citizen_note"}:
+            # Future runs that have not started follow the new schedule; today's run is rebuilt below.
             connection.execute(
                 "delete from public.duty_runs where duty_id = %s and service_date >= %s and status = 'scheduled'",
                 (str(duty_id), _today()),
             )
+            ensure_runs(connection, _today())
     return row
 
 
@@ -936,11 +1088,19 @@ def _scope_wards(connection, user: AuthenticatedUser) -> list[str] | None:
 
 
 def _replacement(connection, run: dict[str, Any], today, exclude: set[str]) -> dict[str, Any] | None:
-    """Suggest a checked-in person for an uncovered duty: right role, same ward, least work left."""
+    """Suggest a checked-in person for an uncovered duty: right role, same ward, least work left.
+
+    A driver only qualifies with an available vehicle that was not reported unready at muster.
+    """
     role = "worker" if run["kind"] in WORKER_KINDS else "driver"
     rows = connection.execute(
         """
         select profile.id::text, profile.display_name, detail.designation, detail.home_ward_id::text as home_ward_id,
+          muster.vehicle_ready,
+          (select vehicle.registration from public.fleet_vehicles as vehicle
+            where vehicle.driver_id = profile.id and vehicle.status = 'available' limit 1) as registration,
+          (select vehicle.waste_streams from public.fleet_vehicles as vehicle
+            where vehicle.driver_id = profile.id and vehicle.status = 'available' limit 1) as streams,
           (select count(*) from public.duty_runs as other
             where other.assignee_id = profile.id and other.service_date = %s and other.status in ('scheduled', 'in_progress')) as left_today,
           (select count(*) from public.cleanup_jobs as job
@@ -956,9 +1116,14 @@ def _replacement(connection, run: dict[str, Any], today, exclude: set[str]) -> d
     ).fetchall()
     wanted = {"sweeping": "pourakarmika", "collection": "auto_tipper_driver", "transfer": "compactor_driver"}.get(run["kind"])
     best = None
+    needed = set(run.get("streams") or [])
     for person in rows:
         if person["id"] in exclude:
             continue
+        if role == "driver":
+            carried = set(person["streams"] or [])
+            if not person["registration"] or person["vehicle_ready"] is False or (needed and carried and not needed <= carried):
+                continue
         key = (
             0 if run["ward_id"] and person["home_ward_id"] == run["ward_id"] else 1,
             0 if person["designation"] in (None, wanted) else 1,
@@ -972,26 +1137,29 @@ def _replacement(connection, run: dict[str, Any], today, exclude: set[str]) -> d
     parts = ["checked in"]
     if run["ward_id"] and person["home_ward_id"] == run["ward_id"]:
         parts.append("same ward")
+    if role == "driver":
+        parts.append(f"vehicle {person['registration']} ready")
     parts.append(f"{int(person['left_today'])} routine and {int(person['open_jobs'])} extra jobs left")
-    return {"id": person["id"], "name": person["display_name"], "reason": ", ".join(parts).capitalize() + "."}
+    return {
+        "id": person["id"],
+        "name": person["display_name"],
+        "registration": person["registration"] if role == "driver" else None,
+        "reason": ", ".join(parts).capitalize() + ".",
+    }
 
 
-@router.get("/supervisor/day")
-def supervisor_day(user: AuthenticatedUser = Depends(require_manager)) -> dict[str, Any]:
-    today = _today()
-    with _privileged() as connection:
-        ensure_runs(connection, today)
-        wards = _scope_wards(connection, user)
-        in_scope = "true" if wards is None else "(duty.ward_id is null or duty.ward_id = any(%(wards)s::uuid[]))"
-        params = {"today": today, "wards": wards or []}
-        runs = connection.execute(
+def load_day_runs(connection, wards: list[str] | None, day) -> list[dict[str, Any]]:
+    """Today's duty runs in the given wards (None = all), with check-in and vehicle state."""
+    in_scope = "true" if wards is None else "(duty.ward_id is null or duty.ward_id = any(%(wards)s::uuid[]))"
+    return connection.execute(
             f"""
             select run.id::text, run.status, run.note, run.assignee_id::text as assignee_id,
-              run.original_assignee_id::text as original_assignee_id,
+              run.original_assignee_id::text as original_assignee_id, duty.record_class,
+              duty.start_time, duty.end_time,
               duty.kind, duty.title, duty.street_notes, duty.ward_id::text as ward_id, ward.name as ward_name,
               profile.display_name as assignee_name,
-              vehicle.registration,
-              muster.id is not null as checked_in, muster.ended_at is not null as ended
+              vehicle.registration, vehicle.status as vehicle_status, vehicle.waste_streams as streams,
+              muster.id is not null as checked_in, muster.ended_at is not null as ended, muster.vehicle_ready
             from public.duty_runs as run
             join public.routine_duties as duty on duty.id = run.duty_id
             left join public.gba_wards as ward on ward.id = duty.ward_id
@@ -1001,8 +1169,39 @@ def supervisor_day(user: AuthenticatedUser = Depends(require_manager)) -> dict[s
             where run.service_date = %(today)s and {in_scope}
             order by duty.kind, duty.title
             """,
-            params,
+            {"today": day, "wards": wards or []},
         ).fetchall()
+
+
+def run_problem(run: dict[str, Any]) -> tuple[str, str] | None:
+    """Why a run is not covered: (category, plain reason), or None when it is fine."""
+    absent = run["status"] == "scheduled" and (not run["checked_in"] or run["ended"])
+    broken = run["status"] in ("scheduled", "in_progress") and run["kind"] not in WORKER_KINDS and bool(run["registration"]) and (
+        run["vehicle_status"] != "available" or run["vehicle_ready"] is False
+    )
+    if run["assignee_id"] is None:
+        return "unassigned", "No one is assigned"
+    if run["status"] == "blocked":
+        return "handed_back", f"{run['assignee_name']} handed it back: {run['note']}"
+    if broken:
+        if run["vehicle_status"] == "under_repair":
+            return "breakdown", f"{run['registration']} is under repair"
+        if run["vehicle_status"] != "available":
+            return "breakdown", f"{run['registration']} is not usable"
+        return "breakdown", f"{run['registration']} was reported not ready at muster"
+    if absent:
+        return "absence", f"{run['assignee_name']} has not checked in"
+    return None
+
+
+@router.get("/supervisor/day")
+def supervisor_day(user: AuthenticatedUser = Depends(require_manager)) -> dict[str, Any]:
+    today = _today()
+    with _privileged() as connection:
+        ensure_runs(connection, today)
+        wards = _scope_wards(connection, user)
+        params = {"today": today, "wards": wards or []}
+        runs = load_day_runs(connection, wards, today)
         crew_scope = "true" if wards is None else "(detail.home_ward_id is null or detail.home_ward_id = any(%(wards)s::uuid[]))"
         crew = connection.execute(
             f"""
@@ -1044,13 +1243,9 @@ def supervisor_day(user: AuthenticatedUser = Depends(require_manager)) -> dict[s
         ).fetchone()["n"]
         problems = []
         for run in runs:
-            absent = run["status"] == "scheduled" and (not run["checked_in"] or run["ended"])
-            if run["assignee_id"] is None or absent or run["status"] == "blocked":
-                reason = (
-                    "No one is assigned" if run["assignee_id"] is None
-                    else f"{run['assignee_name']} handed it back: {run['note']}" if run["status"] == "blocked"
-                    else f"{run['assignee_name']} has not checked in"
-                )
+            problem = run_problem(run)
+            if problem:
+                reason = problem[1]
                 problems.append({
                     "run_id": run["id"],
                     "title": run["title"],
@@ -1140,14 +1335,24 @@ def reassign_run(run_id: UUID, body: ReassignBody, user: AuthenticatedUser = Dep
         ).fetchone()
         if not person:
             raise HTTPException(status_code=422, detail=f"Choose an active {role} for this duty.")
+        vehicle_id = run["vehicle_id"]
+        if role == "driver":
+            # The run moves to the new driver's own working vehicle (covers a breakdown as well as an absence).
+            vehicle = connection.execute(
+                "select id from public.fleet_vehicles where driver_id = %s and status = 'available' limit 1",
+                (str(body.assignee_id),),
+            ).fetchone()
+            if not vehicle:
+                raise HTTPException(status_code=422, detail="That driver has no working vehicle today.")
+            vehicle_id = vehicle["id"]
         connection.execute(
             """
             update public.duty_runs
-            set assignee_id = %s, status = 'scheduled', note = null, reassigned_by = %s, updated_at = now(),
+            set assignee_id = %s, vehicle_id = %s, status = 'scheduled', note = null, reassigned_by = %s, updated_at = now(),
                 original_assignee_id = coalesce(original_assignee_id, assignee_id)
             where id = %s
             """,
-            (str(body.assignee_id), user.id, str(run_id)),
+            (str(body.assignee_id), str(vehicle_id) if vehicle_id else None, user.id, str(run_id)),
         )
     return {"run_id": str(run_id), "assignee_id": str(body.assignee_id), "status": "scheduled"}
 

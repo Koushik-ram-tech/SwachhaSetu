@@ -262,3 +262,40 @@ This implements `docs/BENGALURU_REAL_OPERATIONAL_MODEL.md`. A first pass was wri
 - **Live location.** Implemented as a browser feature: `watchPosition` with permission, only while checked in, server throttle 10 s, and only the latest position is stored (`vehicle_locations`). A trigger erases the position whenever sharing is off. States are live (≤45 s), stale (≤180 s) and offline. Accuracy worse than 100 m is flagged, and worse than 5 km is rejected. Supervisors see their wards' vehicles; citizens get 403. No coordinates are generated, and test coordinates exist only in tests.
 - **Migrations.** `20261207010000_bengaluru_operations.sql`, `20261207020000_tracking_privacy.sql` and `20261207030000_place_reports_definer.sql` are additive, applied with `supabase migration up`. No reset, no AWS change and no new dependencies.
 - **Verified.** Backend 79 passed, including 8 in `tests/test_operations.py`. Vitest 4 passed. Playwright 6 passed (desktop and mobile).
+
+## D45. Administrator clean-up, Ejipura demonstration team, Setu AI operations agent (7 December 2026)
+
+- **Record classes.** People, vehicles, duties, mustering points, contractors and facilities now carry `record_class`:
+  - `operational`
+  - `demonstration`
+  - `automated_test`
+  - `development` (the seven seed sign-ins)
+
+  Classification is by email or name. The automated suites use the reserved patterns `stage1-`, `e2e.`, `absent.`, `test.` and `demo.worker.` for accounts, and a `TEST`/`Test ` prefix for resources. Demonstration accounts use `@demo.swachhasetu.local`. Existing test rows were labelled in place (migration `20261207040000`). Nothing was deleted. Reports from demonstration accounts are `demonstration` and stay out of public counts.
+- **Account counts.** The earlier "active vs total" confusion came from mixing 145 test accounts with real ones. The overview now separates operational, demonstration, test and development accounts and prints the arithmetic: total = active + deactivated.
+- **Administrator pages.**
+  - Overview shows today from SQL, what is registered, test activity, and a pointer to published statistics.
+  - People has Active, Deactivated and Test views, the operational fields on each row, and all fields at creation.
+  - Vehicles hides retired and test vehicles unless asked, and shows crew, capacity, streams, contractor and GPS state.
+  - Areas has tabbed sections with edit and deactivate, a ward picker filtered by corporation, a map coordinate picker, and facility search by source class. Community and historical facilities cannot be edited.
+  - Reference shows source links and publication dates, and marks historical figures as not live.
+- **Ejipura demonstration.**
+  - Run `python -m app.ops.demo_setup`. It is idempotent (fixed uuid5 ids) and refuses non-local databases.
+  - It covers Ward 26 Ejipura and the neighbouring Ward 25 National Games Village (longest shared boundary).
+  - The team is 20 fictional people with realistic names: 2 supervisors, 7 pourakarmikas, 4 collection helpers, 6 drivers and 1 citizen.
+  - Vehicles are 6 `DEMO-` registrations: 4 auto-tippers (one a standby), a tractor and a compactor. There are 2 fictional contractors.
+  - Mustering points and a transfer point sit at real OSM landmarks. There are 12 daily duties on real OSM street names.
+  - Practices follow G1, G10 and F2. The 06:00–14:30 sweeping shift is a demonstration choice, because no circular was found.
+- **Breakdown cover.**
+  - A duty whose vehicle is under repair, or was reported not ready at muster, now appears as uncovered.
+  - A driver is only suggested with a working vehicle that carries the same streams.
+  - Reassigning a driver duty moves the run to that driver's own vehicle.
+- **Setu AI.**
+  - The agent is open to supervisors and administrators. It uses OpenRouter function calling over the existing `httpx` client, with no framework.
+  - The model comes from `OPENROUTER_MODEL` (default `google/gemma-4-31b-it:free`, picked from the public model list on 7 Dec 2026 as free with tool support). The id must end in `:free`, and every request sets `provider.max_price` to 0, so there is no paid fallback.
+  - Nine read-only tools in `app/agent/data.py` reuse the day-board logic (`load_day_runs`, `run_problem`, `_replacement`) and `suggest_assignment`. They are scoped server-side to the caller's wards. Every proposal is re-validated against current check-ins, vehicle status and waste streams.
+  - Staff names are replaced by `Staff-NN` tokens before sending and restored locally. No emails, phones, photos, coordinates or complaint text are sent.
+  - Each question is bounded: up to 4 rounds, 4 calls per round, 6,000 characters per tool result, 900 output tokens and a 40 s timeout. There is a per-user rate limit.
+  - An answer given without looking at data is discarded. If OpenRouter is unavailable, the deterministic standard report is returned instead.
+  - Quick actions always use the deterministic reports. Plans are proposals; changes go through the existing screens.
+- **Verified.** Backend 88 passed, including 9 in `tests/test_agent.py`. Vitest 4 passed. Playwright 8 passed.

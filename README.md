@@ -59,6 +59,25 @@ cd backend && .venv/bin/python -m app.ops.import_boundaries   # once: 5 corporat
 
 The ward import reads OpenStreetMap through the public Overpass API (© OpenStreetMap contributors, ODbL). It is safe to rerun. It places every existing report in a ward. For the local demo, it gives `supervisor@swachhasetu.local` every ward and the unassigned-report queue. `supervisor.b` has no wards, which the authorization tests rely on.
 
+### Ejipura demonstration team
+
+```sh
+cd backend && .venv/bin/python -m app.ops.demo_setup   # safe to rerun; local database only
+```
+
+This creates a small, fictional team for Ward 26 Ejipura and Ward 25 National Games Village. It has 2 supervisors, 7 pourakarmikas, 4 helpers, 6 drivers, 6 `DEMO-` vehicles, a citizen, mustering points, a transfer point and 12 daily duties. Accounts are `firstname.lastname@demo.swachhasetu.local` with the local password, and the script prints the list. These records are labelled "Demo" everywhere and are not municipal staff. On the development server, the sign-in page has one-tap buttons for the main demo roles.
+
+### Setu AI (optional)
+
+Supervisors and administrators get a "Setu AI" page. Its quick reports work without any key. To let it answer free-text questions, add a free OpenRouter key to `backend/.env` and restart the API:
+
+```sh
+OPENROUTER_API_KEY=sk-or-...
+OPENROUTER_MODEL=google/gemma-4-31b-it:free   # must end in :free; paid models are refused
+```
+
+Staff names are replaced by codes before anything is sent. Photos, phone numbers, emails and locations never leave the server.
+
 ### Live vehicle location
 
 The driver turns on "Share my location" after checking in. The browser asks for permission first. Positions are sent at most every 10 seconds, and only the latest one is stored. It is erased when sharing stops, the driver ends duty or signs out, or the vehicle breaks down or is reassigned. Supervisors see only vehicles in their wards; citizens never see them. Browsers allow location only on `https://` or `localhost`, so a phone opening the site by a LAN IP over plain HTTP will be refused. Mobile browsers also pause tracking when the screen is locked or the tab is in the background. This is a web app, not a background GPS tracker.

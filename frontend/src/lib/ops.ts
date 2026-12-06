@@ -62,3 +62,21 @@ export type Facility = {
   verification: string
   record_class: string
 }
+
+/** How a record is labelled across the administrator pages (D45). */
+export const CLASS_BADGE: Record<string, { label: string; tone: "good" | "warn" | "info" | "plain" } | undefined> = {
+  operational: undefined,
+  demonstration: { label: "Demo", tone: "info" },
+  automated_test: { label: "Automated test", tone: "plain" },
+  development: { label: "Local test account", tone: "plain" },
+  historical_reference: { label: "Historical reference", tone: "plain" },
+  community_reference: { label: "Community-mapped (OSM)", tone: "warn" },
+}
+
+export function isTestClass(value: string | null | undefined): boolean {
+  return value === "automated_test" || value === "development"
+}
+
+export function designationLabel(value: string | null | undefined): string | null {
+  return value ? (DESIGNATIONS[value]?.label ?? value.replace(/_/g, " ")) : null
+}

@@ -112,7 +112,7 @@ def test_routine_day_absence_and_reassignment(team: dict) -> None:  # noqa: F811
     duty = client.post(
         "/routine-duties",
         headers=admin,
-        json={"kind": "sweeping", "title": f"Sweep test beat {uuid4().hex[:4]}", "ward_id": ejipura, "worker_id": absent["id"],
+        json={"kind": "sweeping", "title": f"Test sweep beat {uuid4().hex[:4]}", "ward_id": ejipura, "worker_id": absent["id"],
               "street_notes": "Test street", "start_time": "06:00", "end_time": "14:00", "mustering_point_id": point["id"]},
     )
     assert duty.status_code == 201, duty.text
@@ -149,9 +149,9 @@ def test_routine_day_absence_and_reassignment(team: dict) -> None:  # noqa: F811
         client.post("/muster/out", headers=wrk)
         other = client.post(
             "/routine-duties", headers=admin,
-            json={"kind": "sweeping", "title": f"Second beat {uuid4().hex[:4]}", "ward_id": ejipura, "worker_id": team["worker"]},
+            json={"kind": "sweeping", "title": f"Test second beat {uuid4().hex[:4]}", "ward_id": ejipura, "worker_id": team["worker"]},
         ).json()
-        second = next(item for item in client.get("/duties/today", headers=wrk).json() if "Second beat" in item["title"])
+        second = next(item for item in client.get("/duties/today", headers=wrk).json() if "second beat" in item["title"])
         assert client.post(f"/duties/{second['id']}/start", headers=wrk).status_code == 409
         client.patch(f"/routine-duties/{other['id']}", headers=admin, json={"active": False})
     finally:

@@ -18,6 +18,9 @@ export type Vehicle = {
   home_ward_name?: string | null
   service_provider_id?: string | null
   provider_name?: string | null
+  corporation?: string | null
+  record_class?: RecordClass
+  tracking?: "not_sharing" | "waiting" | "live" | "stale" | "offline"
 }
 
 export type Report = {
@@ -124,9 +127,19 @@ export type PersonRecord = {
   on_duty: boolean
   role: "citizen" | "worker" | "driver" | "supervisor" | "administrator"
   designation?: string | null
+  employment_type?: string | null
   reviews_unassigned?: boolean
+  record_class?: RecordClass
+  home_ward?: string | null
+  corporation?: string | null
+  provider_name?: string | null
+  vehicles?: string | null
+  supervised_wards?: number
+  supervised_sample?: string | null
   created_at: string | null
 }
+
+export type RecordClass = "operational" | "demonstration" | "automated_test" | "development"
 
 export type FeedbackState = {
   can_answer: boolean

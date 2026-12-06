@@ -29,6 +29,7 @@ const SupervisorReportDetail = lazy(() => import("./pages/supervisor/ReportDetai
 const SupervisorReports = lazy(() => import("./pages/supervisor/Reports.tsx").then((m) => ({ default: m.SupervisorReports })))
 const SupervisorTeam = lazy(() => import("./pages/supervisor/Team.tsx").then((m) => ({ default: m.SupervisorTeam })))
 const SupervisorToday = lazy(() => import("./pages/supervisor/Today.tsx").then((m) => ({ default: m.SupervisorToday })))
+const SetuAI = lazy(() => import("./pages/supervisor/SetuAI.tsx").then((m) => ({ default: m.SetuAI })))
 const WorkerJobDetail = lazy(() => import("./pages/worker/JobDetail.tsx").then((m) => ({ default: m.WorkerJobDetail })))
 const WorkerJobs = lazy(() => import("./pages/worker/MyJobs.tsx").then((m) => ({ default: m.WorkerJobs })))
 import { Shell } from "./ui/Shell.tsx"
@@ -98,6 +99,7 @@ export function AppRoutes() {
         { path: "jobs", element: <SupervisorJobs /> },
         { path: "jobs/:id", element: <SupervisorJobDetail /> },
         { path: "team", element: <SupervisorTeam /> },
+        { path: "assistant", element: <SetuAI /> },
       ])}
       {area("worker", [
         { element: <WorkerJobs /> },
@@ -113,6 +115,7 @@ export function AppRoutes() {
         { path: "vehicles", element: <AdminVehicles /> },
         { path: "areas", element: <AdminAreas /> },
         { path: "reference", element: <AdminReference /> },
+        { path: "assistant", element: <SetuAI /> },
       ])}
       <Route path="*" element={<NotFound />} />
     </Routes>

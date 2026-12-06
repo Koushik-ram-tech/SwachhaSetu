@@ -158,7 +158,7 @@ def test_administrator_manages_people_and_vehicles(team: dict) -> None:  # noqa:
     # Promote to driver and give them a vehicle.
     as_driver = client.patch(f"/people/{person['id']}", headers=admin, json={"role": "driver"})
     assert as_driver.status_code == 200 and as_driver.json()["role"] == "driver"
-    vehicle = client.post("/vehicles", headers=admin, json={"registration": f"KA01D{uuid4().hex[:4]}", "vehicle_type": "tractor", "driver_id": person["id"]})
+    vehicle = client.post("/vehicles", headers=admin, json={"registration": f"TEST-D{uuid4().hex[:4]}", "vehicle_type": "tractor", "driver_id": person["id"]})
     assert vehicle.status_code == 201, vehicle.text
     assert vehicle.json()["driver_id"] == person["id"]
 

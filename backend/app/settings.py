@@ -31,6 +31,11 @@ class Settings(BaseSettings):
     duplicate_distance_m: float = 75.0
     duplicate_time_hours: float = 48.0
     duplicate_hamming_max: int = 8
+    # Setu AI (D45). Free models only; leave the key empty to use the standard reports alone.
+    openrouter_api_key: str = ""
+    openrouter_model: str = "google/gemma-4-31b-it:free"
+    openrouter_timeout_seconds: float = 40.0
+    agent_max_tokens: int = 900
 
     @property
     def issuer(self) -> str:

@@ -11,7 +11,7 @@ import json
 import math
 import time
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo
 from typing import Any, Literal
 from uuid import UUID
@@ -1042,7 +1042,8 @@ def _vehicle_rows(connection, vehicle_id: str | None = None) -> list[dict[str, A
     rows = connection.execute(
         """
         select vehicle.*, profile.display_name as driver_name, helper.display_name as helper_name,
-          ward.name as home_ward_name, provider.name as provider_name,
+          ward.name as home_ward_name, provider.name as provider_name, corp.name as corporation,
+          loc.sharing, loc.latitude as loc_lat, loc.recorded_at as loc_at,
           (select count(*) from public.vehicle_issues as issue
             where issue.vehicle_id = vehicle.id and issue.status = 'open') as open_issues
         from public.fleet_vehicles as vehicle
@@ -1050,6 +1051,8 @@ def _vehicle_rows(connection, vehicle_id: str | None = None) -> list[dict[str, A
         left join public.profiles as helper on helper.id = vehicle.helper_id
         left join public.gba_wards as ward on ward.id = vehicle.home_ward_id
         left join public.service_providers as provider on provider.id = vehicle.service_provider_id
+        left join public.corporations as corp on corp.id = ward.corporation_id
+        left join public.vehicle_locations as loc on loc.vehicle_id = vehicle.id
         where (%s::uuid is null or vehicle.id = %s::uuid)
         order by vehicle.status = 'retired', vehicle.registration
         """,
@@ -1074,9 +1077,22 @@ def _vehicle_rows(connection, vehicle_id: str | None = None) -> list[dict[str, A
             "home_ward_name": row["home_ward_name"],
             "service_provider_id": str(row["service_provider_id"]) if row["service_provider_id"] else None,
             "provider_name": row["provider_name"],
+            "corporation": row["corporation"],
+            "record_class": row["record_class"],
+            "tracking": _tracking_state(row),
         }
         for row in rows
     ]
+
+
+def _tracking_state(row: dict[str, Any]) -> str:
+    """Same thresholds as the live map (ops.routes): live <= 45 s, stale <= 180 s."""
+    if not row.get("sharing"):
+        return "not_sharing"
+    if row.get("loc_lat") is None or row.get("loc_at") is None:
+        return "waiting"
+    age = (datetime.now(timezone.utc) - row["loc_at"]).total_seconds()
+    return "live" if age <= 45 else "stale" if age <= 180 else "offline"
 
 
 @router.get("/vehicles")
@@ -1242,7 +1258,15 @@ def _people_rows(connection, person_id: str | None = None) -> list[dict[str, Any
     rows = connection.execute(
         """
         select profile.id::text, profile.display_name, profile.phone, profile.active, profile.on_duty,
-          profile.created_at, users.email, detail.designation, profile.reviews_unassigned,
+          profile.created_at, users.email, detail.designation, detail.employment_type, profile.reviews_unassigned,
+          profile.record_class, ward.name as home_ward_name, ward.ward_no as home_ward_no, corp.name as corporation,
+          provider.name as provider_name,
+          (select string_agg(vehicle.registration, ', ' order by vehicle.registration) from public.fleet_vehicles as vehicle
+            where (vehicle.driver_id = profile.id or vehicle.helper_id = profile.id) and vehicle.status <> 'retired') as vehicles,
+          (select string_agg(coalesce('Ward ' || sw.ward_no || ' ', '') || sw.name, ', ' order by sw.name)
+            from (select w.ward_no, w.name from public.supervisor_wards as link join public.gba_wards as w on w.id = link.ward_id
+                  where link.user_id = profile.id order by w.name limit 3) as sw) as supervised_sample,
+          (select count(*) from public.supervisor_wards as link where link.user_id = profile.id) as supervised_count,
           coalesce(array(
             select role.name from public.user_roles as link
             join public.roles as role on role.id = link.role_id
@@ -1251,6 +1275,9 @@ def _people_rows(connection, person_id: str | None = None) -> list[dict[str, Any
         from public.profiles as profile
         left join auth.users as users on users.id = profile.id
         left join public.staff_details as detail on detail.user_id = profile.id
+        left join public.gba_wards as ward on ward.id = detail.home_ward_id
+        left join public.corporations as corp on corp.id = ward.corporation_id
+        left join public.service_providers as provider on provider.id = detail.service_provider_id
         where (%s::uuid is null or profile.id = %s::uuid)
         order by profile.created_at desc
         """,
@@ -1271,7 +1298,15 @@ def _people_rows(connection, person_id: str | None = None) -> list[dict[str, Any
                 "on_duty": row["on_duty"],
                 "role": main,
                 "designation": row["designation"],
+                "employment_type": row["employment_type"],
                 "reviews_unassigned": bool(row["reviews_unassigned"]),
+                "record_class": row["record_class"],
+                "home_ward": (f"Ward {row['home_ward_no']} · " if row["home_ward_no"] else "") + row["home_ward_name"] if row["home_ward_name"] else None,
+                "corporation": row["corporation"],
+                "provider_name": row["provider_name"],
+                "vehicles": row["vehicles"],
+                "supervised_wards": int(row["supervised_count"]),
+                "supervised_sample": row["supervised_sample"],
                 "created_at": _iso(row["created_at"]),
             }
         )

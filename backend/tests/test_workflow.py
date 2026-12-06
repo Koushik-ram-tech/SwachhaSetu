@@ -51,7 +51,7 @@ def team() -> dict:
     vehicle = next((v for v in client.get("/vehicles", headers=sup).json() if v["driver_id"] == driver["id"]), None)
     if vehicle is None:
         vehicle = client.post(
-            "/vehicles", headers=admin, json={"registration": f"KA01T{uuid4().hex[:4]}", "vehicle_type": "auto_tipper", "driver_id": driver["id"]}
+            "/vehicles", headers=admin, json={"registration": f"TEST-T{uuid4().hex[:4]}", "vehicle_type": "auto_tipper", "driver_id": driver["id"]}
         ).json()
     if vehicle["status"] != "available":
         vehicle = client.patch(f"/vehicles/{vehicle['id']}", headers=sup, json={"status": "available"}).json()

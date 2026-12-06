@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router-dom"
 import { patch, post } from "../../lib/api.ts"
 import type { PersonRecord, Vehicle } from "../../lib/types.ts"
 import { useApi } from "../../lib/useApi.ts"
-import { STREAMS, streamLabel, type Ward } from "../../lib/ops.ts"
+import { CLASS_BADGE, STREAMS, isTestClass, streamLabel, type Ward } from "../../lib/ops.ts"
 import { WardPicker } from "../../ui/WardPicker.tsx"
 import { Badge, Empty, ErrorNote, Field, Loading, Modal, Page } from "../../ui/ui.tsx"
 
@@ -14,6 +14,12 @@ const TYPES = [
   { value: "pushcart", label: "Pushcart" },
   { value: "other", label: "Other" },
 ]
+const TRACKING: Record<string, { label: string; tone: "good" | "warn" | "plain" }> = {
+  live: { label: "GPS live", tone: "good" },
+  stale: { label: "GPS stale", tone: "warn" },
+  offline: { label: "GPS offline", tone: "warn" },
+  waiting: { label: "GPS waiting", tone: "plain" },
+}
 const STATUS: Record<Vehicle["status"], { label: string; tone: "good" | "bad" | "plain" }> = {
   available: { label: "Available", tone: "good" },
   under_repair: { label: "Under repair", tone: "bad" },
@@ -27,6 +33,17 @@ export function AdminVehicles() {
   const workers = useApi<PersonRecord[]>("/people?role=worker")
   const providers = useApi<{ id: string; name: string }[]>("/service-providers")
   const [editing, setEditing] = useState<Vehicle | "new" | null>(params.get("add") === "1" ? "new" : null)
+  const [showAll, setShowAll] = useState(false)
+  const [query, setQuery] = useState("")
+  const hidden = (vehicles.data ?? []).filter((vehicle) => vehicle.status === "retired" || isTestClass(vehicle.record_class))
+  const list = (vehicles.data ?? []).filter(
+    (vehicle) =>
+      (showAll || !(vehicle.status === "retired" || isTestClass(vehicle.record_class))) &&
+      (!query.trim() ||
+        `${vehicle.registration} ${vehicle.driver_name ?? ""} ${vehicle.helper_name ?? ""} ${vehicle.home_ward_name ?? ""} ${vehicle.type_label}`
+          .toLowerCase()
+          .includes(query.trim().toLowerCase())),
+  )
 
   function close() {
     setEditing(null)
@@ -38,8 +55,15 @@ export function AdminVehicles() {
       {vehicles.loading && !vehicles.data ? <Loading /> : null}
       {vehicles.error ? <ErrorNote message={vehicles.error} onRetry={vehicles.reload} /> : null}
       {vehicles.data?.length === 0 ? <Empty title="No vehicles yet">Add the vehicles your team uses.</Empty> : null}
+      <div className="flex flex-wrap items-center gap-3">
+        <input className="input max-w-sm" placeholder="Search registration, crew or ward" value={query} onChange={(event) => setQuery(event.target.value)} />
+        <label className="flex items-center gap-2 text-sm font-semibold">
+          <input type="checkbox" checked={showAll} onChange={(event) => setShowAll(event.target.checked)} />
+          Show retired and test vehicles ({hidden.length})
+        </label>
+      </div>
       <div className="card divide-y divide-line">
-        {vehicles.data?.map((vehicle) => (
+        {list.map((vehicle) => (
           <button key={vehicle.id} type="button" className="flex w-full items-center justify-between gap-3 p-4 text-left hover:bg-soft transition-colors" onClick={() => setEditing(vehicle)}>
             <div className="grid gap-0.5">
               <span className="font-bold">
@@ -47,20 +71,29 @@ export function AdminVehicles() {
               </span>
               <span className="text-sm text-muted">
                 {vehicle.driver_name ? `Driver: ${vehicle.driver_name}` : "No driver assigned"}
-                {vehicle.helper_name ? ` · Helper: ${vehicle.helper_name}` : ""}
-                {vehicle.waste_streams?.length ? ` · Carries ${vehicle.waste_streams.map(streamLabel).join(", ").toLowerCase()}` : ""}
-                {vehicle.home_ward_name ? ` · ${vehicle.home_ward_name}` : ""}
+                {vehicle.helper_name ? ` · Helper: ${vehicle.helper_name}` : " · No helper"}
+                {vehicle.home_ward_name ? ` · ${vehicle.home_ward_name}${vehicle.corporation ? ` (${vehicle.corporation.replace("Bengaluru ", "").replace(" City Corporation", "")})` : ""}` : ""}
+              </span>
+              <span className="text-xs text-muted">
+                {vehicle.waste_streams?.length ? `Carries ${vehicle.waste_streams.map(streamLabel).join(", ").toLowerCase()}` : "Waste types not set"}
+                {vehicle.capacity_note ? ` · Capacity: ${vehicle.capacity_note}` : " · Capacity not recorded"}
+                {vehicle.provider_name ? ` · ${vehicle.provider_name}` : ""}
+                {vehicle.open_issues ? ` · ${vehicle.open_issues} open issue${vehicle.open_issues === 1 ? "" : "s"}` : ""}
               </span>
             </div>
-            <Badge tone={STATUS[vehicle.status].tone}>{STATUS[vehicle.status].label}</Badge>
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+              {CLASS_BADGE[vehicle.record_class ?? ""] ? <Badge tone={CLASS_BADGE[vehicle.record_class ?? ""]!.tone}>{CLASS_BADGE[vehicle.record_class ?? ""]!.label}</Badge> : null}
+              {vehicle.tracking && TRACKING[vehicle.tracking] ? <Badge tone={TRACKING[vehicle.tracking].tone}>{TRACKING[vehicle.tracking].label}</Badge> : null}
+              <Badge tone={STATUS[vehicle.status].tone}>{STATUS[vehicle.status].label}</Badge>
+            </div>
           </button>
         ))}
       </div>
       {editing ? (
         <VehicleForm
           vehicle={editing === "new" ? null : editing}
-          drivers={(drivers.data ?? []).filter((person) => person.active)}
-          helpers={(workers.data ?? []).filter((person) => person.active)}
+          drivers={(drivers.data ?? []).filter((person) => person.active && person.record_class !== "automated_test")}
+          helpers={(workers.data ?? []).filter((person) => person.active && person.record_class !== "automated_test")}
           providers={providers.data ?? []}
           onClose={close}
           onDone={() => {

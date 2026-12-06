@@ -6,7 +6,7 @@ import { Logo } from "./Logo.tsx"
 import { ThemeToggle } from "./ThemeToggle.tsx"
 import { Loading } from "./ui.tsx"
 
-type Icon = "home" | "plus" | "list" | "check" | "team" | "route" | "truck" | "people" | "today"
+type Icon = "home" | "plus" | "list" | "check" | "team" | "route" | "truck" | "people" | "today" | "spark"
 
 type NavItem = { label: string; to: string; icon: Icon }
 
@@ -21,6 +21,7 @@ const NAV: Record<AppRole, NavItem[]> = {
     { label: "Reports", to: "/app/supervisor/reports", icon: "list" },
     { label: "Cleanups", to: "/app/supervisor/jobs", icon: "check" },
     { label: "Team", to: "/app/supervisor/team", icon: "team" },
+    { label: "Setu AI", to: "/app/supervisor/assistant", icon: "spark" },
   ],
   worker: [{ label: "My jobs", to: "/app/worker", icon: "check" }],
   driver: [
@@ -33,6 +34,7 @@ const NAV: Record<AppRole, NavItem[]> = {
     { label: "Vehicles", to: "/app/administrator/vehicles", icon: "truck" },
     { label: "Areas", to: "/app/administrator/areas", icon: "list" },
     { label: "Reference", to: "/app/administrator/reference", icon: "today" },
+    { label: "Setu AI", to: "/app/administrator/assistant", icon: "spark" },
   ],
 }
 
@@ -46,6 +48,7 @@ const PATHS: Record<Icon, string> = {
   truck: "M1 4h14v12H1zM15 9h4l3 3v4h-7M5.5 21a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18.5 21a2 2 0 1 0 0-4 2 2 0 0 0 0 4z",
   people: "M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM19 8v6M22 11h-6",
   today: "M3 5h18v16H3zM16 3v4M8 3v4M3 10h18",
+  spark: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z",
 }
 
 function NavIcon({ name, size = 20 }: { name: Icon; size?: number }) {
