@@ -170,9 +170,193 @@ Stage 0 itself did not install or start these tools. Stage 1 did, locally only.
 | Transaction / concurrency | PASS | Complaint and task writes share a transaction. Cleanup-task uses `FOR UPDATE` and unique `source_complaint_id`. Concurrent creates leave one task. |
 | Photograph limits | PASS | Streamed 5 MB cap (HTTP 413), Pillow decode, EXIF strip, cross-citizen and cross-ward denial. |
 | Submission cap | PASS | `COMPLAINT_DAILY_LIMIT` (default 20 / 24 hours). HTTP 429 when exceeded. |
-| Stage 5 not started | PASS | No TACO, no PyTorch, no fabricated detector. |
+| Stage 5 not started | SUPERSEDED | Stage 5.6 frozen test is recorded. Application integration is not started. |
 | Stage 6 not started | PASS | No dynamic insertion or disruption recovery. |
+
+## Stage 5.1 checklist (2 December 2026)
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| Vision problem defined without kg/staff claims | PASS | `STAGE5_VISION_RESEARCH.md` |
+| Dataset audit from official sources; unverified fields labelled | PASS | `STAGE5_DATASET_COMPARISON.md` |
+| Domain mismatch and no silent label mixing | PASS | Same |
+| Architecture chosen on task, license, and this Air, not popularity | PASS | `STAGE5_MODEL_SELECTION.md` |
+| Hardware inspected | PASS | MacBook Air Mac16,12, Apple M4, 16 GB, 45 GiB free, torch absent |
+| Training and evaluation plan; no invented wall-clock | PASS | `STAGE5_EXPERIMENTAL_PLAN.md` |
+| Integration remains advisory on Stage 4 paths | PASS | Vision research §4 |
+| No dataset/weight download, no training, no app/schema change, no commit | PASS | This stage |
+
+## Stage 5.2 checklist (2 December 2026)
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| Isolated ML venv, not FastAPI | PASS | `ml/.venv`, torch 2.15.0, torchvision 0.29.2 |
+| CPU/MPS NMS, RoI Align, dummy Faster R-CNN | PASS | `ml/manifests/environment_verification.json` |
+| Official TACO annotations only | PASS | git `70479ad9…`, SHA-256 `812c2e3f…`, unofficial unused |
+| Per-image licence filter; no silent default | PASS | 715 null + 319 `CC` excluded; 466 ODbL eligible |
+| Eligible download, 15 GiB floor, 0 failures | PASS | 466/466, ~1.91 GiB, ~40.5 GiB free |
+| TACO-1 boxes, grouped 70/15/15, seed 42 | PASS | 326/70/70, `ml/manifests/split_*_ids.json` |
+| Data loader check, no fitting | PASS | `dataloader_verification.json` |
+| Negatives / Indian eval | PROTOCOL ONLY | `STAGE5_DATA_PREPARATION.md` |
+| No FastAPI/schema/frontend change, no commit | PASS | This stage |
+
+## Stage 5.3 checklist (2 December 2026)
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| Licensing reconsideration (Zenodo CC BY 4.0 + paper; JSON fields preserved) | PASS | D25; `ml/manifests/v2/taco_source.json`; eligibility CSV |
+| Full official TACO-1 v2 (1050/225/225, seed 42) | PASS | `STAGE5_DATA_PREPARATION.md`; `dataset_stats.json` |
+| Historical Stage 5.2 manifests retained | PASS | `ml/manifests/historical_stage52/` |
+| Real-data smoke + one-epoch pilot | PASS | `smoke/smoke.json`; `pilot/summary.json` |
+| Full baseline, val-selected checkpoint, early stop | PASS | best epoch 7, val mAP50–95 **0.4021**, AP50 0.6033; stop at 12 |
+| Training curves and val overlays | PASS | gitignored `curve_*.png`; `val_overlays/` |
+| Frozen test unused | PASS | `run_meta.json` `test_set_used: false` |
+| Photos/checkpoints out of git; no app integration; no commit | PASS | This stage |
+
+## Stage 5.4 checklist (3 December 2026)
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| Same TACO-1 v2 manifests (checksums) | PASS | train `5ad441a7…`, val `bac70480…` |
+| ResNet-50 artifacts unchanged | PASS | `best.pt` `89b5bc45…`, `latest.pt` `726fac43…` |
+| MobileNetV3-Large FPN, not 320 FPN | PASS | `lightweight_mobilenet_v3_large_fpn.json` |
+| Smoke + pilot + full + early stop | PASS | best epoch 14, val mAP50–95 **0.3247** |
+| Val overlays incl. success/failure | PASS | gitignored `val_overlays/` |
+| Compute/latency on same val images | PASS | `ml/manifests/v2/stage54_inference_comparison.json` |
+| Test unused; no FastAPI; no commit | PASS | This stage |
+
+## Stage 5.5 checklist (3 December 2026)
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| Checkpoint and train/val hash verification | PASS | `stage55_val_analysis.json` `verify` |
+| Val metrics recomputed vs published | PASS | ResNet mAP 0.4021, MobileNet 0.3247; tp match |
+| Threshold sweep 0.10–0.90, error analysis, size/crowd | PASS | `STAGE5_COMPARATIVE_ANALYSIS.md` |
+| PR plots and side-by-side overlays | PASS | gitignored `data/cache/stage5/runs/stage55/` |
+| Intended detector + frozen-test protocol written | PASS | ResNet-50 @ 0.50; test not opened |
+| No training, no test, no app, no commit | PASS | This stage |
+
+## Stage 5.6 checklist (3 December 2026)
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| Protocol hashed before test COCO open | PASS | `stage56_test_protocol.sha256` `b0fb5c71…` |
+| Leakage / identity / checkpoint checks | PASS | 225/664; no id/hash overlap |
+| Split-guard regression tests | PASS | 11 unittest |
+| One test pass; predeclared thresholds only | PASS | 0.25 / 0.50 / 0.75 |
+| ResNet remains primary | PASS | test mAP 0.390 vs 0.305 |
+| No FastAPI / no commit | PASS | Closed in Stage 5.6; FastAPI is Stage 5.7 |
+
+## Stage 5.7 checklist (3 December 2026)
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| ResNet-50 FPN epoch 7, hash `89b5bc45…` | PASS | `backend/app/stage5/protocol.py` |
+| Complaint submit independent of inference | PASS | `POST /complaints` then `detection_jobs` |
+| CPU worker, no event-loop inference | PASS | `app/stage5/worker.py` |
+| RLS + role checks on analysis | PASS | migration + live tests |
+| Advisory constraints (no kg/staff/dispatch) | PASS | API notices; verify test |
+| Real checkpoint smoke on synthetic JPEG | PASS | 417 ms CPU; 0 advisory boxes |
+| Frozen test not rerun; no frontend; no commit | PASS | This stage |
+
+## Stage 5.8 checklist (3 December 2026)
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| Submit without waiting for AI | PASS | Playwright; live submit 115–245 ms |
+| Real checkpoint on permitted non-test photo | PASS | TACO train `000006.jpg`, 1 advisory box, 544 ms |
+| Uncertain hidden by default | PASS | UI + citizen API payload |
+| REST cannot read prediction JSON | PASS | pytest REST empty |
+| Late worker cannot overwrite | PASS | `claim_id` test |
+| Verify independent of boxes | PASS | existing verify form + Playwright |
+| Dark/light + widths 320–1920 | PASS | Playwright responsive screenshots (gitignored) |
+| No frozen test; no commit | PASS | This stage |
+
+## Stage 6 checklist (3 December 2026)
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| Constrained remainder re-solve | PASS | `app/stage6/recover.py`; scenarios A–F, H |
+| Completed work frozen | PASS | Scenario B; `frozen` columns |
+| Unserved/infeasible reported honestly | PASS | D, F, H not approvable |
+| Supervisor approval required | PASS | Proposed recovery; reject I; approve J |
+| Field isolation | PASS | Worker 403 on draft; active-assignments after J |
+| Direct REST insert denied | PASS | pytest REST |
+| Detector unchanged | PASS | No Stage 5 files retrained |
+| No commit / no AWS | PASS | This stage |
+
+## Stage 6.1 checklist (3 December 2026)
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| Mobile operational flake root cause | PASS | Shared `ops-sync-demo-2`; button already “present” |
+| Five isolated mobile operational runs | PASS | 5/5 passed, retries 0 |
+| Time semantics documented | PASS | Scenario-wide availability; `expected_return_min` unused by solver |
+| Consecutive disruptions | PASS | `test_stage61_stabilization.py` live API |
+| Privileged RPC + anon revoke | PASS | `20261203030000`; pytest RPC |
+| Field copy not personalized | PASS | Assignments / role home |
+| Migration path | PASS | Disposable sequence + `supabase migration up` |
+| No Stage 7 / no commit | PASS | This stage |
+
+## Stage 6.2 checklist (3 December 2026)
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| Six supervisor complaint Playwright failures | PASS | Direct complaint id; heading no longer blocked on `/scenarios` |
+| Isolated complaint fixtures | PASS | `e2e/complaint-flow.ts` |
+| Full Playwright 30/30 retries 0 | PASS | `docs/STAGE6_BROWSER_REGRESSION_CLOSURE.md` |
+| Backend / ML / Vitest / tsc / lint / build | PASS | 98 / 14 / 14 / pass / warnings only / pass |
+| No Stage 7 / no commit | PASS | This stage |
+
+## Stage 7 checklist (3 December 2026)
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| Original complaints preserved | PASS | Confirm does not delete; member `linked` |
+| Explainable candidates | PASS | Distance, time, SHA-256, dHash, reason codes |
+| Unvalidated thresholds documented | PASS | 75 m / 48 h / Hamming 8 |
+| Supervisor confirm / reject | PASS | SECURITY DEFINER + Verify page panel |
+| One cleanup task after confirm | PASS | Scenario H pytest |
+| Two existing tasks refused | PASS | Scenario L 409 |
+| Fingerprint unchanged when sharing a task | PASS | Scenario K |
+| Citizen privacy | PASS | Scenario J; linked copy without others’ photos |
+| Additive migrations | PASS | `supabase migration up` 40000/41000/42000 |
+| Detector / frozen test untouched | PASS | ML 14 passed, no TACO test read |
+| No commit / no AWS / no Stage 8 | PASS | This stage |
+
+## Stage 8.1 checklist (3 December 2026)
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| Stage 8 writings without provisioning | PASS | `STAGE8_*.md`, `FINAL_ACCEPTANCE_MATRIX.md` |
+| Cost sources dated | PASS | Official VPC IPv4, EBS example, Supabase Pro; EC2 Mumbai aggregator flagged |
+| D25 / detection-disabled public profile | PASS | Readiness § profiles |
+| Complaint cap 20 in normal config | PASS | `test_stage81_consistency.py` |
+| Three-way / concurrent duplicate safety | PASS | Stage 8.1 pytest |
+| No AWS / no hosted Supabase / no commit | PASS | This stage |
+
+## Stage 8 academic hosting (4 December 2026)
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| Three-host comparison | PASS | `STAGE8_ACADEMIC_HOSTING.md` |
+| Measured RSS | PASS | 117.6 MiB OR-Tools; 1110.7 MiB ResNet CPU; `docs/stage8_memory_measurement.json` |
+| D25 split into storage / inference / weights / dataset | PASS | D37 |
+| Inference-only artifact, no retrain | PASS | 165.7 MiB; source SHA-256 unchanged |
+| Supabase Free size fit | PASS | Local DB 112 MB; hosted seed must stay smaller |
+| Planner mobile list cap | PASS | `GET /scenarios?for_picker=true` excludes `ops-recovery-*`, limit 40 |
+| No provisioning / no commit | PASS | This stage |
+
+## Stage 8.3 Configuration 3 preparation (4 December 2026)
+
+| Criterion | Result | Evidence |
+| --- | --- | --- |
+| t4g.small Free-eligible (not t4g.medium) | PASS (docs) | Official EC2 Free Tier table; console availability still operator-confirmed |
+| Linux ARM64 inference image | PASS | `swachhasetu-api-inference:local`; 2 GiB cgroup peak **974 MiB**, no OOM |
+| Inference hashes + box match | PASS | `stage83_inference_equivalence.json` |
+| HTTPS without purchased domain | PASS (written) | sslip.io/nip.io + Caddy; LE refuses amazonaws.com |
+| No launch / no hosted project / no commit | PASS | This stage |
 
 ## Next step
 
-Stage 5 (vision training) starts only with an explicit approval. AWS hosting remains Stage 8 and still requires a cost estimate, infrastructure specification, security strategy, cleanup procedure, acceptance criteria, and a separate approval before any resource is created.
+**Provisioning approval checkpoint.** Authorize EC2 t4g.small + Supabase Free before any launch. See `STAGE8_3_DEPLOYMENT_PREPARATION.md`.

@@ -1,0 +1,12 @@
+{
+  "measured_at": "2026-12-04",
+  "image": "swachhasetu-api-inference:local",
+  "platform": "linux/arm64",
+  "cgroup_memory": "2g",
+  "peak_rss_mib_same_process_ortools_then_resnet": 974.0,
+  "planning_peak_rss_mib": 121.0,
+  "detection_peak_rss_mib": 974.0,
+  "inference_elapsed_ms": 2954,
+  "oom": false,
+  "note": "Nginx/Caddy/OS RSS not included. Alpine Nginx is typically tens of MiB. Leave t4g.small (2048 MiB) with mem_limit 1800m on the API."
+}

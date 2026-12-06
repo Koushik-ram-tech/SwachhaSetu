@@ -1,3 +1,5 @@
+from functools import lru_cache
+
 import jwt
 from jwt import PyJWKClient
 from jwt.exceptions import PyJWTError
@@ -7,6 +9,12 @@ from app.settings import Settings
 
 class AuthError(Exception):
     """The bearer token is missing, malformed, or not issued for this API."""
+
+
+@lru_cache(maxsize=4)
+def _jwks(issuer: str) -> PyJWKClient:
+    # One client per issuer; it caches signing keys between requests.
+    return PyJWKClient(f"{issuer}/.well-known/jwks.json", cache_keys=True, lifespan=3600)
 
 
 def verify_access_token(token: str, settings: Settings) -> dict[str, object]:
@@ -23,8 +31,7 @@ def verify_access_token(token: str, settings: Settings) -> dict[str, object]:
         algorithms = ["HS256"]
     elif algorithm in {"ES256", "RS256"}:
         try:
-            jwks = PyJWKClient(f"{settings.issuer}/.well-known/jwks.json")
-            key = jwks.get_signing_key_from_jwt(token).key
+            key = _jwks(settings.issuer).get_signing_key_from_jwt(token).key
         except Exception as exc:
             raise AuthError("invalid token") from exc
         algorithms = [str(algorithm)]

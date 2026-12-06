@@ -47,6 +47,7 @@ def main() -> int:
             ]
         )
     )
+    # Local Supabase only. Hosted Compose pins COMPLAINT_DAILY_LIMIT=20.
     backend.write_text(
         "\n".join(
             [
@@ -57,7 +58,9 @@ def main() -> int:
                 "JWT_AUDIENCE=authenticated",
                 "CORS_ORIGINS=http://127.0.0.1:5173,http://localhost:5173",
                 f"DATABASE_URL={values['DB_URL']}",
-                "COMPLAINT_DAILY_LIMIT=20",
+                "COMPLAINT_DAILY_LIMIT=1000",
+                "DETECTION_ENABLED=false",
+                "DETECTION_DEVICE=cpu",
                 "",
             ]
         )

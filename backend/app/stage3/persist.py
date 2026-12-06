@@ -124,7 +124,17 @@ def _network(connection: psycopg.Connection, graph, case: str) -> str:
     return network_id
 
 
-def store_operational(connection, user_id: str, scenario_id: str, result: SolveResult, graph) -> dict[str, Any]:
+def store_operational(
+    connection,
+    user_id: str,
+    scenario_id: str,
+    result: SolveResult,
+    graph,
+    *,
+    parent_plan_id: str | None = None,
+    disruption_ids: list[str] | None = None,
+    preserved_completed: list[str] | None = None,
+) -> dict[str, Any]:
     network_id = _network(connection, graph, graph.kind)
     digest = live_hash(connection, scenario_id)
     connection.execute(
@@ -135,7 +145,18 @@ def store_operational(connection, user_id: str, scenario_id: str, result: SolveR
         """,
         (scenario_id, digest),
     )
-    return _store(connection, user_id, scenario_id, network_id, digest, result, graph)
+    return _store(
+        connection,
+        user_id,
+        scenario_id,
+        network_id,
+        digest,
+        result,
+        graph,
+        parent_plan_id=parent_plan_id,
+        disruption_ids=disruption_ids or [],
+        preserved_completed=preserved_completed or [],
+    )
 
 
 def _extent_payload(graph) -> dict[str, Any]:
@@ -160,7 +181,18 @@ def live_hash(connection, scenario_id: str) -> str:
     return str(row["hash"])
 
 
-def _store(connection, user_id, scenario_id, network_id, digest, result: SolveResult, graph) -> dict[str, Any]:
+def _store(
+    connection,
+    user_id,
+    scenario_id,
+    network_id,
+    digest,
+    result: SolveResult,
+    graph,
+    parent_plan_id: str | None = None,
+    disruption_ids: list[str] | None = None,
+    preserved_completed: list[str] | None = None,
+) -> dict[str, Any]:
     run_id = str(uuid4())
     plan_id = str(uuid4())
     ward = connection.execute("select ward_id from public.scenarios where id = %s", (scenario_id,)).fetchone()
@@ -190,18 +222,29 @@ def _store(connection, user_id, scenario_id, network_id, digest, result: SolveRe
     )
     connection.execute(
         """
-        insert into public.operational_plans (id, run_id, scenario_id, ward_id, status, input_hash)
-        values (%s, %s, %s, %s, 'proposed', %s)
+        insert into public.operational_plans (
+          id, run_id, scenario_id, ward_id, status, input_hash, parent_plan_id, disruption_ids, preserved_completed
+        )
+        values (%s, %s, %s, %s, 'proposed', %s, %s, %s::uuid[], %s::jsonb)
         """,
-        (plan_id, run_id, scenario_id, ward_id, digest),
+        (
+            plan_id,
+            run_id,
+            scenario_id,
+            ward_id,
+            digest,
+            parent_plan_id,
+            disruption_ids or [],
+            json.dumps(preserved_completed or []),
+        ),
     )
     for row in result.plan.assignments:
         connection.execute(
             """
-            insert into public.plan_assignments (plan_id, worker_id, task_id, start_min, end_min, kind)
-            values (%s, %s, %s, %s, %s, %s)
+            insert into public.plan_assignments (plan_id, worker_id, task_id, start_min, end_min, kind, frozen)
+            values (%s, %s, %s, %s, %s, %s, %s)
             """,
-            (plan_id, row.worker_id, row.task_id, row.start_min, row.end_min, row.kind),
+            (plan_id, row.worker_id, row.task_id, row.start_min, row.end_min, row.kind, row.frozen),
         )
     nodes = graph.nodes
     for stop in result.plan.stops:
@@ -210,8 +253,8 @@ def _store(connection, user_id, scenario_id, network_id, digest, result: SolveRe
             """
             insert into public.plan_stops (
               plan_id, vehicle_id, sequence, node_id, task_id, kind, arrive_min, depart_min,
-              load_after_kg, stream, latitude, longitude
-            ) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+              load_after_kg, stream, latitude, longitude, frozen
+            ) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             """,
             (
                 plan_id,
@@ -226,6 +269,7 @@ def _store(connection, user_id, scenario_id, network_id, digest, result: SolveRe
                 stop.stream,
                 latlon[0] if latlon else None,
                 latlon[1] if latlon else None,
+                stop.frozen,
             ),
         )
     for move in result.plan.secondary:
@@ -234,8 +278,8 @@ def _store(connection, user_id, scenario_id, network_id, digest, result: SolveRe
             insert into public.plan_secondary (
               plan_id, vehicle_id, source_vehicle_id, stream, quantity_kg, available_min,
               start_min, end_min, origin_node, destination_node,
-              reposition_from, reposition_minutes, reposition_distance_m
-            ) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+              reposition_from, reposition_minutes, reposition_distance_m, frozen
+            ) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             """,
             (
                 plan_id,
@@ -251,6 +295,7 @@ def _store(connection, user_id, scenario_id, network_id, digest, result: SolveRe
                 move.reposition_from,
                 move.reposition_minutes,
                 move.reposition_distance_m,
+                move.frozen,
             ),
         )
     for item in result.plan.unserved:

@@ -128,3 +128,98 @@ Synthetic benchmarks stay on their own graphs. Scenario `ops-road-demo` snaps si
 Citizen reports are research records. They are not 1533 filings. The Nominatim Ejipura box is stored as `in_research_extent` only. A supervisor must assign a ward. Photographs never set kilograms, team size, or dispatch. Optional kilograms, if typed by a supervisor, go to `optimization_demands` and leave `collection_tasks.estimated_quantity` null. Duplicate-candidate storage exists and is unused. Vision training is not part of this stage.
 
 The API owns Storage I/O. The frontend never receives the service-role key. Creating a verified cleanup task is allowed to stale an approved plan because the scenario inputs changed. Replanning remains Stage 6.
+
+## D22. Stage 5.1 vision research (2 December 2026)
+
+The essential task stays advisory litter object detection. It does not estimate kilograms, staff, or vehicle capacity. Training data, when Stage 5.2 is approved, is official TACO after a per-image license filter, with TACO-1 as the primary head. TrashNet, RealWaste, and AerialWaste are not mixed into that detector. AerialWaste remains blocked on the version license conflict. IURWDD is unused until a license file is read. pLitterStreet is not downloaded on this 16 GB / 45 GiB-free Air for the first run.
+
+The accuracy-reference architecture is torchvision Faster R-CNN ResNet-50 FPN. The lightweight candidate is torchvision Faster R-CNN MobileNetV3-Large FPN. Do not call the candidate improved until TACO-1 experiments say so. Ultralytics YOLOv8 is not the default because AGPL-3.0 would couple FastAPI distribution. No weights or datasets were downloaded in Stage 5.1. Application code and schemas were not changed.
+
+## D23. Stage 5.2 TACO-1 preparation (2 December 2026)
+
+Official TACO `annotations.json` at git `70479ad9adc3da971a8ae75ac97eb1026910eec7`, SHA-256 `812c2e3f0d336b437f276597715de2abb08bb8a641599c45f593d233ec66457b`, 1,500 images and 4,784 annotations, matches the paper counts. Unofficial JSON was not used. Photograph `license` null (715) and unspecified `CC` (319) are excluded. 466 OpenLitterMap ODbL images were downloaded (0 failures, ~1.91 GiB). TACO-1 grouped split seed 42 is 326/70/70. Torch 2.15.0 and torchvision 0.29.2 are in `ml/.venv` only. Dummy Faster R-CNN forward+backward passed on CPU and MPS. FastAPI and complaint schemas were not changed.
+
+## D24. Stage 5.3 first stop before fitting (2 December 2026)
+
+ODbL 1.0 section 2.4 does not license copyright in individual photographs. OpenLitterMap terms license geographic fields under ODbL, not JPEG copyright. TACO’s `"ODBL (c) OpenLitterMap & Contributors"` image tag is therefore not, by itself, a photograph permission. Missing JSON licences are still not treated as CC BY 4.0. The token `"CC"` remains an incomplete SPDX field. This stop used only those JSON fields. It was revised in D25 after Zenodo and the paper were read as primary sources.
+
+## D25. Stage 5.3 research-use of official TACO (2 December 2026)
+
+Zenodo record 10.5281/zenodo.3587843 publishes TACO v1.0 (`TACO.zip`, CC BY 4.0, object-detection training purpose). arXiv:2003.06975 states that all images are under free copyright licences. Those sources support **local non-commercial academic fitting** of the official reviewed 1,500-image set. Original JSON `license` strings stay as `null`, `"CC"`, or ODbL; they are not rewritten as CC BY 4.0. Indian Copyright Act s.52(1)(a)(i) is supporting context, not a blanket exemption. Photograph redistribution, public model deployment, and commercial use remain unauthorized. `TACO.zip` was not downloaded; per-image hosts were used to keep the 15 GiB free-disk floor. Historical Stage 5.2 manifests remain under `ml/manifests/historical_stage52/`.
+
+## D26. Stage 5.3 Faster R-CNN baseline measured (2 December 2026)
+
+Torchvision Faster R-CNN ResNet-50 FPN with COCO V1 weights was trained on TACO-1 v2 (1050/225/225, seed 42) on Apple MPS. Smoke and one-epoch pilot passed. Full training early-stopped at epoch 12; best val mAP50–95 **0.4021** at epoch 7 (AP50 0.6033). Test set unused. MobileNetV3 not trained in this decision. App and schemas unchanged. Checkpoints gitignored. See `STAGE5_BASELINE_TRAINING.md`.
+
+## D27. Stage 5.4 MobileNetV3-Large FPN measured (3 December 2026)
+
+Faster R-CNN MobileNetV3-Large FPN (not the 320 FPN variant) was trained on the same TACO-1 v2 manifests and knobs as the ResNet-50 baseline. ResNet checkpoints were left unchanged. Best val mAP50–95 **0.3247** at epoch 14 (AP50 0.5014); early stop at epoch 19. Small-object AP **0.0005** (worse than ResNet 0.0111). On the same 225 val images, CPU median latency 165 ms vs 499 ms and MPS 76 ms vs 298 ms. This is not a deployment selection. Test unused. See `STAGE5_MOBILENET_TRAINING.md`.
+
+## D28. Stage 5.5 val comparison and intended detector (3 December 2026)
+
+Checkpoints and TACO-1 v2 train/val hashes were re-verified. Val metrics recomputed and match Stage 5.3/5.4. ResNet-50 FPN remains stronger on mAP50–95 (0.402 vs 0.325) and recall @ 0.5 (0.637 vs 0.468). MobileNet has fewer false positives and lower latency. For citizen-photo assistance that prefers missed-litter over extra boxes, the **intended advisory detector is ResNet-50 FPN** at display threshold 0.50 with an uncertain band 0.25–0.50. The frozen test set was not opened. FastAPI was not changed. See `STAGE5_COMPARATIVE_ANALYSIS.md`.
+
+## D29. Stage 5.6 frozen test (3 December 2026)
+
+Protocol SHA-256 `b0fb5c711a9b8f5099b2cbc0d7d68eeb5c69caa4f7a818f8eda3009b70856956` was locked before opening `taco1_test.json`. Test identity: 225 images, 664 boxes, COCO SHA-256 `a2e898d9…`, no split leakage. ResNet-50 FPN test mAP50–95 **0.3901**, recall @ 0.50 **0.608**; MobileNet **0.3050** / **0.455**. Val-to-test mAP drops were 1.19 and 1.97 pp. ResNet remains the primary advisory detector. See `STAGE5_FROZEN_TEST_EVALUATION.md`.
+
+## D30. Stage 5.7 local FastAPI advisory detection (3 December 2026)
+
+The locked ResNet-50 FPN checkpoint is loaded once per enabled worker process after SHA-256 verification. Complaint create stays independent of inference. Analysis lives in `image_predictions` / `detection_jobs`. Empty completed analysis is not “no waste.” Scores are not probabilities. MobileNet is not a runtime fallback. See `STAGE5_FASTAPI_INTEGRATION.md`.
+
+## D31. Stage 5.8 frontend overlay and prediction privacy (3 December 2026)
+
+Authenticated PostgREST must not return `image_predictions.detections`. FastAPI authorizes the complaint row, then reads predictions with a privileged connection. Job completions are bound to `claim_id` so a late worker cannot overwrite a recovered claim. The supervisor verify page shows advisory SVG boxes on `object-contain` photograph bounds; uncertain boxes stay collapsed. Detection-enabled processes use `ml/.venv` (torch present) after installing API requirements there; `backend/.venv` stays torch-free. See `STAGE5_FRONTEND_AND_E2E.md`.
+
+## D32. Stage 6 constrained recovery (3 December 2026)
+
+Disruption recovery reuses the Stage 3 sequential planner. Completed work is a supervisor declaration because the prototype has no GPS or load telemetry. A broken vehicle’s remaining load is not moved onto another vehicle unless the supervisor declares it at the transfer point. Repair is attempted before Baseline D remainder re-solve. Draft recoveries are invisible to field roles. See `STAGE6_DISRUPTION_RECOVERY.md`.
+
+## D33. Stage 6.1 recovery stabilization (3 December 2026)
+
+The Stage 6 mobile operational planner timeout was shared `ops-sync-demo-2` attendance, not a hidden control. Availability in the solver is a scenario-wide boolean; `expected_return_min` is stored only. Consecutive disruptions union unavailable resource codes and reject unapproved recovery proposals. Privileged disruption RPCs check supervisor/admin before plan lookup and revoke `anon` EXECUTE. Migration 6.1 was applied with `supabase migration up` after a disposable-database sequence check; 5.7/5.8/6 history placeholders were not rewritten. See `STAGE6_STABILIZATION.md`.
+
+## D34. Stage 6.2 supervisor complaint Playwright isolation (3 December 2026)
+
+The six remaining failures were the verify heading blocked on “Loading complaint…”. The detail page waited on the full scenario list, and the complaint list fetched every photograph. Tests now open the captured complaint id. The verify heading is unchanged. See `STAGE6_BROWSER_REGRESSION_CLOSURE.md`.
+
+## D35. Stage 7 evidence and duplicate candidates (3 December 2026)
+
+Duplicate suggestions reuse PostGIS geography, submission time, stored SHA-256, and optional dHash. Defaults 75 m / 48 h / Hamming 8 are unvalidated demonstration bounds. Supervisor confirmation is required before operational demand is shared. Two existing cleanup tasks are a 409, not a silent merge. Embeddings and paid APIs were not added. See `STAGE7_EVIDENCE_AND_DUPLICATES.md`.
+
+## D36. Stage 8.1 deployment writings without provisioning (3 December 2026)
+
+Stage 8.1 produced architecture, cost, security, cleanup, and acceptance documents. Public Profile A is detection-disabled and must not ship `best.pt` (D25). Recommended host is one `t4g.medium` in `ap-south-1` plus hosted Supabase Pro; NAT/ALB/Route 53 stay excluded. EC2 Mumbai unit prices were taken from a public aggregator and must be re-checked in the AWS console before spend. No `terraform apply`. See `STAGE8_DEPLOYMENT_READINESS.md`.
+
+## D38. Stage 8.3 Configuration 3 preparation (4 December 2026)
+
+Operator selected t4g.small in ap-south-1, Supabase Free, $20 AWS Budget, $100 Free-plan credits (plan end displayed 10 May 2027). Official Free-eligible types include t4g.small and not t4g.medium. Trusted HTTPS uses sslip.io/nip.io + Caddy; Let's Encrypt refuses compute.amazonaws.com. Hosted Postgres from IPv4 EC2 uses Supavisor session pooler. Inference allowlist and private weight mount added. No launch, no hosted project, no commit. See `STAGE8_3_DEPLOYMENT_PREPARATION.md`.
+
+## D37. Academic hosting and TACO use split (4 December 2026)
+
+Zenodo `TACO.zip` CC BY 4.0, tacodataset.org (annotations CC BY 4.0; missing image licence defaults to CC BY 4.0), arXiv:2003.06975, the MIT toolkit licence, torchvision’s pretrained-weight caution, and COCO Consortium terms were re-read. Photograph redistribution and public weight distribution stay unauthorized. Private storage of the locked ResNet-50 parameters, and academic CPU inference on user-uploaded (synthetic) photographs, are not the same as redistributing TACO JPEGs. Academic status does not override a licence. An inference-only artifact (165.7 MiB) was exported without retraining; `best.pt` is unchanged. Measured RSS: 117.6 MiB OR-Tools, 1110.7 MiB ResNet CPU inference. Recommended academic host: one `t4g.small` + Supabase Free, platform DNS, detection on with a private mount. Nothing was provisioned. See `STAGE8_ACADEMIC_HOSTING.md`.
+
+## D39. Simple working workflow replaces the simulated operations UI (5 December 2026)
+
+The project owner asked for a simple, working website with five roles and no technical or simulation detail on screen. The application now runs on real records. The administrator creates staff accounts and vehicles. A supervisor accepts a citizen report and assigns a worker, plus a driver and vehicle when the waste must be hauled, in one step. The worker uploads an after photo. The driver follows a nearest-neighbour stop order and opens it in Google Maps. The supervisor approves, and every linked report becomes "Cleaned" for the citizen. Disruption recovery is now direct. A driver's breakdown report, a vehicle marked under repair, a worker marked off duty, or a worker's "can't do it" returns the affected jobs to the supervisor as "Needs a new assignee".
+
+Reports are accepted anywhere inside an approximate Bengaluru bounding box (12.80–13.20 N, 77.40–77.85 E), not only the Ejipura research rectangle. Supervisors see every report. Maps stay on OpenStreetMap tiles, with free Nominatim place search. Navigation uses keyless Google Maps URLs. No Google Cloud key or billing was set up.
+
+Schema: migration `20261205120000_simple_workflow.sql` adds `fleet_vehicles`, `cleanup_jobs`, `vehicle_issues`, `profiles.phone/active/on_duty` and `complaints.duplicate_of`. `complaints.cleanup_task_id` now references `cleanup_jobs` (`NOT VALID`, so historical rows keep their old ids). A trigger restricts workers to their own status transitions and drivers to marking collection. Role checks in RLS policies are wrapped in sub-selects and duplicate-candidate lookups are indexed. The citizen report list fell from 19 s to 0.2 s on the local data set.
+
+The API no longer mounts the Stage 2 scenario, Stage 3 optimizer, Stage 6 recovery or Stage 7 RPC routes. Their modules, migrations and tests stay in the repository for the research record and are skipped in `tests/conftest.py`. The OR-Tools model is not part of the running product. The 17-step demonstration in `PROJECT_SPECIFICATION.md` is superseded for the application by `backend/tests/test_workflow.py` and `frontend/e2e/workflow.spec.ts`.
+
+## D40. Citizen feedback, crew suggestions, public map and guide (5 December 2026)
+
+The project owner asked for a more complete, real-world website while keeping each role's workflow simple.
+
+- **Report details.** Citizens may tap a waste type and a size when reporting. Both are optional and stored in the existing `complaints.waste_stream` and `complaints.quantity_category` columns. The types map to the `waste_streams` codes, so they follow the four streams of the Solid Waste Management Rules, 2026, plus construction debris and "not sure". The form also shows how many open reports already exist within 100 m (`GET /public/nearby`, signed-in users only, counts only).
+- **"Is it clean now?"** After a cleanup is approved, the reporter can confirm it or say it is still dirty. "Still dirty" reopens the same cleanup job as *Needs a new assignee*, with the citizen's comment as the review note, and returns the report to *Cleanup assigned*. A report can be reopened at most twice, and only within 14 days of approval. Answers are stored in the new `report_feedback` table (migration `20261205180000_citizen_feedback.sql`). The API writes these rows on a server connection, so `complaints_guard` now trusts server-side maintenance with no signed-in user, as `cleanup_jobs_guard` already did.
+- **Crew suggestion.** `GET /complaints/{id}/suggestion` proposes an on-duty worker, ranked by open jobs plus distance to their other open jobs. When the type or size calls for a vehicle, it also proposes an available vehicle with an on-duty driver. Construction debris prefers a tractor or other heavy vehicle over an auto tipper (`REGULATORY_FRAMEWORK.md`). The accept dialog fills in the suggestion and explains it; the supervisor can change any field. This is a transparent heuristic, not the research OR-Tools model.
+- **Public pages.** `/map` shows report activity snapped to roughly 550 m grid cells, with counts only (`GET /public/map`, cached for 60 s). `/guide` explains the four streams and lists the BSWML helpline as recorded in `EXISTING_SYSTEMS_ANALYSIS.md`. `/about` states the non-affiliation and carries the photo credits.
+- **Photographs.** Nine openly licensed Wikimedia Commons photographs (CC BY 2.0/4.0 and CC BY-SA 3.0/4.0) were resized to WebP in `frontend/public/photos/`. Each one is credited where it is shown and on `/about#credits` (`frontend/src/content/photos.ts`). These are licensed illustration images, not complaint photographs or dataset images. Whether to commit them alongside the code is the owner's decision, because the repository rule keeps photographs out of git.
+- **No invented numbers.** The only figures quoted on the site are the 452 dump sites and the 41.3 percent construction debris share from Shwetmala et al. (2021), the SWM Rules 2026 dates, and live counts from the database. A search for a current tonnes-per-day figure for Bengaluru found only undated estimates, so none is shown.
+
+## D41. Role guide and local demo sign-in (6 December 2026)
+
+The project owner asked for a simple written guide to the roles, their responsibilities and each user's workflow, and for the project to stay simple. `docs/USER_GUIDE.md` is that guide. The same content is in the website at `/how-it-works`, from `frontend/src/content/roles.ts`, with an animated six-step loop and a role picker. Signed-in users reach it from the account menu under "Help: how my role works". The sign-in page shows one-tap demo buttons for the five accounts in `supabase/seed.sql`, only when `import.meta.env.DEV` is true. The production bundle was checked and does not contain the demo password. No workflow, schema or API change was needed. The research detector remains off by default (`DETECTION_ENABLED=false`), so the running product has no simulation or model step.

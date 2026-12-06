@@ -14,10 +14,11 @@ def _headers(settings: Settings) -> dict[str, str]:
     key = settings.supabase_service_role_key
     if not key:
         raise StorageUnavailable("SUPABASE_SERVICE_ROLE_KEY is not configured")
-    return {
-        "Authorization": f"Bearer {key}",
-        "apikey": key,
-    }
+    headers = {"apikey": key}
+    # Legacy service_role keys are JWTs. New sb_secret_ keys are not; they belong on apikey only.
+    if key.startswith("eyJ"):
+        headers["Authorization"] = f"Bearer {key}"
+    return headers
 
 
 def upload_photograph(settings: Settings, path: str, body: bytes, content_type: str) -> None:

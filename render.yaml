@@ -1,0 +1,25 @@
+# Blueprint only. Do not apply until a budget is approved.
+# Free web services are 512 MiB and spin down after 15 minutes.
+# ResNet-50 CPU inference needs the measured RAM in docs/stage8_memory_measurement.json,
+# which exceeds the Free 512 MiB plan. Detection-off Profile A can use Free.
+services:
+  - type: web
+    name: swachhasetu-api
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: DETECTION_ENABLED
+        value: "false"
+      - key: COMPLAINT_DAILY_LIMIT
+        value: "20"
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: JWT_SECRET
+        sync: false

@@ -1,0 +1,109 @@
+{
+  "train": {
+    "split": "train",
+    "len": 326,
+    "image_tensor_shape": [
+      3,
+      4000,
+      6000
+    ],
+    "image_dtype": "torch.float32",
+    "boxes_shape": [
+      4,
+      4
+    ],
+    "labels": [
+      1,
+      1,
+      1,
+      1
+    ],
+    "labels_unique": [
+      1
+    ],
+    "image_id": 220,
+    "area_len": 4,
+    "iscrowd": [
+      0,
+      0,
+      0,
+      0
+    ],
+    "batch_n": 2,
+    "batch_box_counts": [
+      4,
+      1
+    ],
+    "empty_target_shape_ok": true,
+    "file_name": "batch_11/000019.jpg",
+    "xyxy_within_image": true
+  },
+  "val": {
+    "split": "val",
+    "len": 70,
+    "image_tensor_shape": [
+      3,
+      4128,
+      2322
+    ],
+    "image_dtype": "torch.float32",
+    "boxes_shape": [
+      2,
+      4
+    ],
+    "labels": [
+      1,
+      1
+    ],
+    "labels_unique": [
+      1
+    ],
+    "image_id": 230,
+    "area_len": 2,
+    "iscrowd": [
+      0,
+      0
+    ],
+    "batch_n": 2,
+    "batch_box_counts": [
+      2,
+      1
+    ],
+    "empty_target_shape_ok": true,
+    "file_name": "batch_11/000029.jpg",
+    "xyxy_within_image": true
+  },
+  "test": {
+    "split": "test",
+    "len": 70,
+    "image_tensor_shape": [
+      3,
+      4000,
+      6000
+    ],
+    "image_dtype": "torch.float32",
+    "boxes_shape": [
+      1,
+      4
+    ],
+    "labels": [
+      1
+    ],
+    "labels_unique": [
+      1
+    ],
+    "image_id": 222,
+    "area_len": 1,
+    "iscrowd": [
+      0
+    ],
+    "batch_n": 2,
+    "batch_box_counts": [
+      1,
+      1
+    ],
+    "empty_target_shape_ok": true,
+    "file_name": "batch_11/000021.jpg",
+    "xyxy_within_image": true
+  }
+}

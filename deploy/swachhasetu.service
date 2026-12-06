@@ -1,0 +1,17 @@
+[Unit]
+Description=SwachhaSetu academic compose stack
+Documentation=https://3-26-237-95.sslip.io
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/swachhasetu
+ExecStart=/usr/bin/docker compose --env-file .env -f compose.hosted.yaml -f compose.hosted.public.yaml up -d --no-build --pull never
+ExecStop=/usr/bin/docker compose --env-file .env -f compose.hosted.yaml -f compose.hosted.public.yaml stop
+TimeoutStartSec=120
+
+[Install]
+WantedBy=multi-user.target

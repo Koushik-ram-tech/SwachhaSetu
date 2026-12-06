@@ -169,6 +169,8 @@ The routing process raises an exception and returns no status. Solver status: `e
 
 At the event time, freeze completed work and the load already on a vehicle. Re-plan the remainder. The proposed repair prefers to keep assignments that do not touch the failed worker, vehicle, or new task. Baseline D re-solves the remainder without that preference. Both use the same tasks, people, vehicles, capacities, windows, streams, and time budget. Completed stops are not repeated.
 
+Stage 6 implements that pair as `recovery_repair` then `recovery_resolve`. Load on a broken vehicle is not transferred unless the supervisor declares it at the transfer point. In-progress work on the disrupted resource without a declaration makes recovery infeasible.
+
 ## Baseline map
 
 - Baseline A: the block-to-auto assignment printed on the extracted sheet, plus a fixed sweeper assignment documented in the scenario. Missing blocks are not invented.

@@ -1,0 +1,157 @@
+{
+  "utc": "2026-12-01T21:52:57.344997+00:00",
+  "split_overlap": {
+    "train_val": [],
+    "train_test": [],
+    "val_test": []
+  },
+  "split_counts": {
+    "train": 326,
+    "val": 70,
+    "test": 70
+  },
+  "prepared_annotation_ids_unique": true,
+  "prepared_duplicate_ids": [],
+  "prepared_original_annotation_id_unique": true,
+  "official_annotation_id_collisions": [
+    {
+      "annotation_id": 309,
+      "count": 2,
+      "image_ids": [
+        93,
+        101
+      ],
+      "bboxes": [
+        [
+          1822.0,
+          1026.0,
+          34.0,
+          44.0
+        ],
+        [
+          1370.0,
+          1291.0,
+          380.0,
+          150.0
+        ]
+      ],
+      "category_ids": [
+        59,
+        5
+      ],
+      "interpretation": "Same JSON annotation id on different image_ids and different boxes: source identifier collision, not two copies of one object."
+    },
+    {
+      "annotation_id": 4040,
+      "count": 2,
+      "image_ids": [
+        1281,
+        1300
+      ],
+      "bboxes": [
+        [
+          142.0,
+          1362.0,
+          42.0,
+          100.0
+        ],
+        [
+          143.0,
+          1979.0,
+          44.0,
+          49.0
+        ]
+      ],
+      "category_ids": [
+        59,
+        58
+      ],
+      "interpretation": "Same JSON annotation id on different image_ids and different boxes: source identifier collision, not two copies of one object."
+    }
+  ],
+  "exif_orientation_swaps_in_usable_set": 152,
+  "exif_swap_image_ids_sample": [
+    228,
+    229,
+    230,
+    231,
+    232,
+    233,
+    234,
+    235,
+    237,
+    240,
+    241,
+    242
+  ],
+  "images_with_boxes_inside_oriented_frame": 466,
+  "images_with_boxes_outside_frame": [],
+  "overlay_paths_gitignored": [
+    "data/cache/stage5/visualizations/integrity_overlays/exif_228.jpg",
+    "data/cache/stage5/visualizations/integrity_overlays/exif_229.jpg",
+    "data/cache/stage5/visualizations/integrity_overlays/exif_230.jpg",
+    "data/cache/stage5/visualizations/integrity_overlays/exif_231.jpg",
+    "data/cache/stage5/visualizations/integrity_overlays/multi_362.jpg",
+    "data/cache/stage5/visualizations/integrity_overlays/multi_363.jpg"
+  ],
+  "overlay_note": "Visual check only; photographs not committed.",
+  "manifest_freeze": {
+    "dataloader_verification.json": {
+      "sha256": "61fdc7b1027642cfde74e39a3ba0dd7ee2d37337a8646dfb47f06d5c5116ffae",
+      "bytes": 1621
+    },
+    "dataset_stats.json": {
+      "sha256": "291f41e83ad325d9cb9ec2cf51ebbc788d8535df798cea37e4def9a9c6c81a52",
+      "bytes": 3371
+    },
+    "duplicate_report.json": {
+      "sha256": "6db695c7a22a33b59b7acec462e6ed0e7b13de734ee623fb580c56a82b75dda5",
+      "bytes": 64
+    },
+    "environment_verification.json": {
+      "sha256": "7053e47c120143ee776cb76ac7595c7bcbb5c5583810247955165e703cc7ea7f",
+      "bytes": 1872
+    },
+    "split_test_ids.json": {
+      "sha256": "1c0b862cf55f00d98ad5ffc8782e4b3dd4471e7224167ccfa4276ada052faa44",
+      "bytes": 687
+    },
+    "split_train_ids.json": {
+      "sha256": "8f67562caa4bedf2b96707b38473d2483558377f9059937885b9c67fecf56ae3",
+      "bytes": 2992
+    },
+    "split_val_ids.json": {
+      "sha256": "4dbb277cd7c721d7f7b75cf0fdd2e11355e41d7301f5506be8c4348298958c2d",
+      "bytes": 686
+    },
+    "taco1_all_usable.json": {
+      "sha256": "05b142067c5914fc1dd0378fce69e484e8df6243e42ba3756a547e16ad45733d",
+      "bytes": 580308
+    },
+    "taco1_test.json": {
+      "sha256": "7b1dabd093ef6a5ea490e443c02f9dccf326c740b70455c1009c28366d104400",
+      "bytes": 89346
+    },
+    "taco1_train.json": {
+      "sha256": "08d937042340ad1ed042bd084f2ef7b29182c3b39d2d0b9168b16950cf1d2b8a",
+      "bytes": 406213
+    },
+    "taco1_val.json": {
+      "sha256": "a45693cc52f8cbf851f0c9bbf6266ba98fb2bd65f4dec80ead3394f9247f821d",
+      "bytes": 93749
+    },
+    "taco_download_log.json": {
+      "sha256": "b68b62e7ce12a1fdb00424669d965229f87af79efb06137215e387a572e413b8",
+      "bytes": 194581
+    },
+    "taco_image_license_eligibility.csv": {
+      "sha256": "b4657e668ab053acdbb57f4cc326dc6bf065d795ec277a2fcfa3b04bc6c3fd00",
+      "bytes": 400673
+    },
+    "taco_source.json": {
+      "sha256": "70b7a344786b09fb6d0f0aef1aba62bc42456e0c7b78a371c01e308b785bbb9b",
+      "bytes": 5409
+    }
+  },
+  "official_annotations_sha256": "812c2e3f0d336b437f276597715de2abb08bb8a641599c45f593d233ec66457b"
+}

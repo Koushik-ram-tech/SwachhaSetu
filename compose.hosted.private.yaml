@@ -1,0 +1,10 @@
+# Overlay for SSH-forwarded verification. Do not publish 80/443 on the public interface.
+services:
+  caddy:
+    ports:
+      - "127.0.0.1:8080:80"
+    environment:
+      PUBLIC_HOST: localhost
+      ACME_EMAIL: unused@localhost
+    volumes:
+      - ./deploy/Caddyfile.private:/etc/caddy/Caddyfile:ro

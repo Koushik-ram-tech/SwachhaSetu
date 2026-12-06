@@ -69,6 +69,8 @@ class Problem:
     speed_m_per_min: int = 500
     load_min: int = 0
     require_compactor_return: bool = False
+    completed_task_ids: frozenset[str] = field(default_factory=frozenset)
+    pending_loads: list[tuple] = field(default_factory=list)
 
 
 @dataclass
@@ -78,6 +80,7 @@ class Assignment:
     start_min: int
     end_min: int
     kind: str
+    frozen: bool = False
 
 
 @dataclass
@@ -91,6 +94,7 @@ class Stop:
     depart_min: int
     load_after_kg: int
     stream: str | None
+    frozen: bool = False
 
 
 @dataclass
@@ -107,6 +111,7 @@ class SecondaryMove:
     reposition_from: str | None = None
     reposition_minutes: int = 0
     reposition_distance_m: int = 0
+    frozen: bool = False
 
 
 @dataclass

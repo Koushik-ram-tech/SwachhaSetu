@@ -1,0 +1,91 @@
+{
+  "stage": "5.6",
+  "title": "Frozen TACO-1 v2 held-out test evaluation protocol",
+  "locked_before_opening_taco1_test_json": true,
+  "post_test_model_selection_forbidden": true,
+  "post_test_threshold_tuning_forbidden": true,
+  "retraining_forbidden": true,
+  "primary_detector": {
+    "name": "resnet50_fpn",
+    "architecture": "torchvision.models.detection.fasterrcnn_resnet50_fpn",
+    "selected_epoch": 7,
+    "role": "primary_advisory_detector",
+    "checkpoint": "data/cache/stage5/runs/baseline_resnet50/best.pt",
+    "sha256": "89b5bc450462b90d0b26fe975c184c8f22eeeceacf14c3ae9eaae4c4f91b4f83"
+  },
+  "comparative_detector": {
+    "name": "mobilenet_v3_large_fpn",
+    "architecture": "torchvision.models.detection.fasterrcnn_mobilenet_v3_large_fpn",
+    "selected_epoch": 14,
+    "role": "comparative_only_not_for_selection",
+    "checkpoint": "data/cache/stage5/runs/lightweight_mobilenet_v3_large_fpn/best.pt",
+    "sha256": "bf92438cf381c615b12963957fa2d25ba912d32a6a720de2a679ee62588f7339"
+  },
+  "dataset": {
+    "name": "TACO-1 v2",
+    "manifest_dir": "ml/manifests/v2",
+    "split_seed": 42,
+    "train": {
+      "file": "ml/manifests/v2/taco1_train.json",
+      "expected_images": 1050,
+      "expected_boxes": 3509,
+      "sha256": "5ad441a71c901fa0ee38593942c7825c85ff7d7c51d90bf18e78ac2f5133aa2c",
+      "split_ids_file": "ml/manifests/v2/split_train_ids.json",
+      "split_ids_sha256": "eae2cad0c39606fa5b14af99d7d5acade553ab1b936417ec9bae82209547d7f5"
+    },
+    "val": {
+      "file": "ml/manifests/v2/taco1_val.json",
+      "expected_images": 225,
+      "expected_boxes": 611,
+      "sha256": "bac704809df2261450531c691f19229d214a338b4c94108dccc146108546ea69",
+      "split_ids_file": "ml/manifests/v2/split_val_ids.json",
+      "split_ids_sha256": "d87538d4b50f0348cd65f098c2228ec7ac43a343d76802552af14397c6bd84cc"
+    },
+    "test": {
+      "file": "ml/manifests/v2/taco1_test.json",
+      "expected_images": 225,
+      "expected_boxes": 664,
+      "source_of_counts": "ml/manifests/v2/dataset_stats.json split_annotation_counts.test and split_counts.test",
+      "dataset_stats_sha256": "ca3cdcb7a18af09f68890dcfe9288b1b96d945966f3c699c18c273012df12167",
+      "split_ids_file": "ml/manifests/v2/split_test_ids.json",
+      "split_ids_sha256": "30274ab68f86598ef829f8beee48e376aa773b104103b7eb9b78b43df83509a9",
+      "coco_sha256_before_stage56": null,
+      "note": "taco1_test.json SHA-256 was not recorded in Stage 5.3-5.5. Identity is locked by split_test_ids.json and dataset_stats counts. The evaluator records the first COCO SHA-256 after this protocol is hashed."
+    }
+  },
+  "preprocessing": {
+    "exif_transpose": true,
+    "min_size": 640,
+    "max_size": 1024,
+    "batch_size": 1,
+    "num_workers": 0
+  },
+  "matching": {
+    "algorithm": "greedy_highest_iou_first_same_as_stage55",
+    "module": "swachhasetu_vision.error_analysis.greedy_match",
+    "iou_threshold": 0.5,
+    "background_fp_max_iou_lt": 0.1,
+    "area_for_size_bins": "axis_aligned_bbox_width_times_height_after_exif_transpose",
+    "not_segmentation_area": true,
+    "coco_small_px2": 1024.0,
+    "coco_medium_px2": 9216.0,
+    "crowded_min_gt": 8
+  },
+  "thresholds": {
+    "primary_confidence": 0.5,
+    "secondary_confidence": [0.25, 0.75],
+    "no_additional_thresholds": true
+  },
+  "score_bands": {
+    "advisory": "score >= 0.50",
+    "uncertain": "score >= 0.25 and score < 0.50",
+    "suppressed": "score < 0.25"
+  },
+  "metrics": {
+    "coco": ["map50_95", "ap50", "ap75", "ap_small", "ap_medium", "ap_large", "ar"],
+    "greedy_prf_at_each_predeclared_threshold": ["tp", "fp", "fn", "precision", "recall", "f1"],
+    "error_breakdown_at_0_50": ["fp_background", "fp_localization", "size_bins_original_bbox", "size_bins_after_resize", "crowded", "images_with_no_advisory_detections"],
+    "latency_if_feasible": ["cpu_median_ms", "cpu_p95_ms"]
+  },
+  "primary_remains_resnet_regardless_of_test_scores": true
+}

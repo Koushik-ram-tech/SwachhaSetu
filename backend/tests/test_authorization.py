@@ -89,22 +89,13 @@ def test_seeded_roles_and_ward_boundaries() -> None:
     )
     assert allowed.status_code == 200
 
-    own_ward = client.get(f"/wards/{EJIPURA}", headers={"Authorization": f"Bearer {supervisor}"})
-    assert own_ward.status_code == 200
-    assert own_ward.json()["name"] == "Ejipura"
-    assert own_ward.json()["geometry_type"] == "none"
-
-    foreign_ward = client.get(f"/wards/{FIXTURE}", headers={"Authorization": f"Bearer {supervisor}"})
-    assert foreign_ward.status_code == 403
-
-    fixture_ward = client.get(f"/wards/{FIXTURE}", headers={"Authorization": f"Bearer {other}"})
-    assert fixture_ward.status_code == 200
-
-    for token in (worker, driver):
-        assert client.get(f"/wards/{EJIPURA}", headers={"Authorization": f"Bearer {token}"}).status_code == 200
-        assert client.get(f"/wards/{FIXTURE}", headers={"Authorization": f"Bearer {token}"}).status_code == 403
-
-    assert client.get(f"/wards/{FIXTURE}", headers={"Authorization": f"Bearer {admin}"}).status_code == 200
+    # Manager-only and admin-only screens.
+    for token in (citizen, worker, driver):
+        assert client.get("/overview", headers={"Authorization": f"Bearer {token}"}).status_code == 403
+    assert client.get("/overview", headers={"Authorization": f"Bearer {other}"}).status_code == 200
+    for token in (citizen, worker, driver, supervisor):
+        assert client.get("/people", headers={"Authorization": f"Bearer {token}"}).status_code == 403
+    assert client.get("/people", headers={"Authorization": f"Bearer {admin}"}).status_code == 200
     admin_me = client.get("/me", headers={"Authorization": f"Bearer {admin}"}).json()
     assert admin_me["roles"] == ["administrator"]
 

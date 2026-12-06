@@ -14,7 +14,7 @@ def schedule_secondary(
     """Sequence compactor trips from the vehicle's real location. Small cases are enumerated."""
 
     del time_limit_s
-    loads = _loads(problem, stops)
+    loads = _loads(problem, stops) + list(problem.pending_loads)
     if not loads:
         return "feasible", [], []
     crewed = {vehicle_id for vehicle_id, _worker, _role in crews}

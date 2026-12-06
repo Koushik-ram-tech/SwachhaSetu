@@ -40,3 +40,17 @@ Stage 3.1 adds `backend/tests/test_stage3_sync.py` and `backend/tests/test_stage
 Stage 3.2 adds `backend/tests/test_stage32_roads.py`. It imports the local Ejipura extract, checks one-way and prohibited roads, and solves `ops-road-demo` on that graph. The synthetic hand-checked tests do not read the extract. The browser test generates a plan and expects road-following geometry with OpenStreetMap attribution.
 
 Stage 4 adds `backend/tests/test_stage4_images.py`, `backend/tests/test_stage4_complaints.py`, `frontend/src/test/complaints.test.tsx`, and `frontend/e2e/complaints.spec.ts`. They cover image decode and size rejection, citizen create and idempotency, photograph GET, citizen isolation, worker/driver/anon denial, cross-ward supervisor denial, invalid transitions, hazard review, verification, unique cleanup tasks, rest/storage denial, forged audit and history inserts, a 24-hour submission cap, concurrent cleanup-task creation, and a browser walk from citizen submit to supervisor task to citizen status update. Screenshots are in `docs/stage4-screenshots/`.
+
+Stage 5.7 adds `backend/tests/test_stage57_unit.py`, `test_stage57_live.py`, and `test_stage57_smoke.py`. They cover score bands, EXIF, corrupt uploads, disabled and failed detection, duplicate jobs, retry/timeout/recovery, stale image hashes, unauthorized analysis reads, and a real ResNet checkpoint pass on a synthetic JPEG (not the frozen TACO test set).
+
+Stage 5.8 adds PostgREST denial of `image_predictions`, late-claim overwrite protection, Vitest overlay geometry and analysis-panel copy, and Playwright coverage of citizen/supervisor analysis panels plus widths 320–1920. Screenshots are gitignored under `docs/stage5-screenshots/`.
+
+Stage 6 adds `backend/tests/test_stage6_recovery.py` and Playwright `recovery.spec.ts` / `recovery-responsive.spec.ts`. They cover atomic recording, idempotency, completed-task freeze, capacity and secondary infeasibility, stale recovery approval, reject, worker draft isolation, and supervisor recovery UI. The mobile operational planner test keeps its original 30 s timeout; a timeout is reported, not retried.
+
+Stage 6.1 adds `backend/tests/test_stage61_stabilization.py` (scenario-wide availability, consecutive disruptions, RPC authorization) and isolates operational demos with `fresh=true`. Playwright uses `workers: 1` and `retries: 0` against the shared local stack. Historical Stage 5.8/6 mobile timeouts stay in `STAGE5_FRONTEND_AND_E2E.md` and `STAGE6_DISRUPTION_RECOVERY.md`.
+
+Stage 6.2 isolates complaint/analysis Playwright fixtures (`e2e/complaint-flow.ts`) and loads supervisor verification without waiting on the full scenario catalog. Historical 24/6 Playwright counts stay in `STAGE6_STABILIZATION.md` and `STAGE6_BROWSER_REGRESSION_CLOSURE.md`.
+
+Stage 7 adds `backend/tests/test_stage7_hashing.py`, `test_stage7_duplicates.py`, Vitest duplicate review, and Playwright `duplicates.spec.ts` / `duplicates-responsive.spec.ts`.
+
+Stage 8.1 adds `backend/tests/test_stage81_consistency.py` (three-complaint incidents, concurrent overlapping confirms, linked-task idempotency, evidence acceptance and authorization, approved-assignment immutability, deployment complaint cap of 20). It does not add AWS resources or a 17-step single browser epic.

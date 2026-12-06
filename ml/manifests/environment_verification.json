@@ -1,0 +1,84 @@
+{
+  "python": "3.11.9 (v3.11.9:de54cf5be3, Apr  2 2024, 07:12:50) [Clang 13.0.0 (clang-1300.0.29.30)]",
+  "executable": "/Users/koushikram/Documents/SwachhaSetu/ml/.venv/bin/python",
+  "torch": "2.15.0",
+  "torchvision": "0.29.2",
+  "pillow": "13.0.0",
+  "numpy": "2.4.6",
+  "cuda_available": false,
+  "mps_built": true,
+  "mps_available": true,
+  "notes": [
+    "CUDA packages were not installed.",
+    "weights=None and weights_backbone=None: no pretrained download.",
+    "MPS availability is not by itself a full training-pipeline guarantee."
+  ],
+  "ops": {
+    "nms_roi_cpu": {
+      "nms_keep": [
+        0,
+        2
+      ],
+      "roi_align_shape": [
+        1,
+        16,
+        7,
+        7
+      ],
+      "ok": true
+    },
+    "fasterrcnn_resnet50_fpn_cpu": {
+      "ok": true,
+      "loss_sum": 1.6050959825515747,
+      "loss_keys": [
+        "loss_box_reg",
+        "loss_classifier",
+        "loss_objectness",
+        "loss_rpn_box_reg"
+      ]
+    },
+    "fasterrcnn_mobilenet_v3_large_fpn_cpu": {
+      "ok": true,
+      "loss_sum": 1.4909474849700928,
+      "loss_keys": [
+        "loss_box_reg",
+        "loss_classifier",
+        "loss_objectness",
+        "loss_rpn_box_reg"
+      ]
+    },
+    "nms_roi_mps": {
+      "nms_keep": [
+        0,
+        2
+      ],
+      "roi_align_shape": [
+        1,
+        16,
+        7,
+        7
+      ],
+      "ok": true
+    },
+    "fasterrcnn_resnet50_fpn_mps": {
+      "ok": true,
+      "loss_sum": 1.42978036403656,
+      "loss_keys": [
+        "loss_box_reg",
+        "loss_classifier",
+        "loss_objectness",
+        "loss_rpn_box_reg"
+      ]
+    },
+    "fasterrcnn_mobilenet_v3_large_fpn_mps": {
+      "ok": true,
+      "loss_sum": 1.4757822751998901,
+      "loss_keys": [
+        "loss_box_reg",
+        "loss_classifier",
+        "loss_objectness",
+        "loss_rpn_box_reg"
+      ]
+    }
+  }
+}

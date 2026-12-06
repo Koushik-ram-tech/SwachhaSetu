@@ -8,7 +8,21 @@ Academic title: SwachhaSetu: Citizen-Assisted Dynamic Workforce and Fleet Optimi
 
 SwachhaSetu is an independent MCA research prototype. It is not a BBMP, BSWML, Greater Bengaluru Authority, or Government of Karnataka service. It does not dispatch municipal workers and it does not submit complaints to a government system.
 
-## Current stage
+## How the app works
+
+| Role | What they do |
+| --- | --- |
+| Citizen | Reports waste with a photo and a map pin, then follows it to "Cleaned" with before and after photos. |
+| Supervisor | Reviews reports, merges repeats, accepts and assigns a worker (plus driver and vehicle if needed), approves finished cleanups, and marks staff on or off duty. |
+| Worker | Sees assigned cleanups, gets Google Maps directions, uploads an after photo, or hands a job back. |
+| Driver | Sees today's pickups in the best order, opens the whole route in Google Maps, marks stops collected, and reports vehicle problems. |
+| Administrator | Creates staff accounts, sets roles, and manages vehicles. |
+
+Any breakdown, off-duty worker, or job a worker can't do goes back to the supervisor as "Needs a new assignee". See D39 in [docs/DECISION_LOG.md](docs/DECISION_LOG.md).
+
+Checks: `cd backend && .venv/bin/python -m pytest -q` and `cd frontend && npm test && npx playwright test`.
+
+## Research history
 
 Stage 0 research remains in `docs/`. Stage 1 is the local application foundation. Stage 2 adds the Ejipura text extract, simulated working days, workforce, fleet, facilities, and routine tasks. Stage 3 adds a synthetic road graph, OR-Tools workforce and routing, a separate compactor step, and an independent validator. Stage 3.1 solves a selected operational scenario, generates a synchronized cleanup, and keeps compactor trips continuous. Stage 3.2 routes one simulated scenario on a local OpenStreetMap extract from BBBike. Synthetic benchmarks remain. Stage 3.3 restyles the interface with the petroleum and ivory palette, light and dark themes, and the SetuPulse diagram. Stage 4 adds citizen photograph complaints, private storage, supervisor verification, and a verified cleanup task that does not dispatch. No vision model is trained, and no AWS or hosted Supabase project exists.
 
@@ -69,7 +83,7 @@ cd frontend && npm test && npm run build && npm run test:e2e
 cd ../backend && .venv/bin/pytest
 ```
 
-The browser tests need the local stack and the API. Playwright covers a desktop Chrome profile and a Pixel 5 profile.
+The browser tests need the local stack and the API. Playwright covers a desktop Chrome profile and a Pixel 5 profile. Keep `workers` at 1 on this shared database. For Playwright, start the API with `scripts/run-api-e2e.sh` (detection off, **test-only** `COMPLAINT_DAILY_LIMIT=1000`). `scripts/start-api.sh` and `.env.example` keep the default cap of 20. Do not use frozen TACO images.
 
 ### Versions used for Stage 1
 

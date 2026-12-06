@@ -1,6 +1,6 @@
 # Implementation roadmap
 
-Stage 0 is documentation. Stages 1, 2, and 3 are implemented locally. Stages 4 through 8 are not started. Stage 3 uses OR-Tools and NetworkX on a synthetic road graph because the OpenStreetMap extract did not download. It does not train a vision model.
+Stage 0 is documentation. Stages 1–7 are implemented locally. Stage 8 is not started. The planner uses OR-Tools. The Ejipura OSM extract is documented in `DECISION_LOG.md` D20. The locked detector is not retrained in Stage 7.
 
 ## Stage 1 — foundation
 
@@ -42,19 +42,21 @@ Citizen photograph upload, private storage, supervisor verification, team-requir
 
 ## Stage 5 — essential detector
 
-Download TACO only after the per-image license filter is implemented. Train and evaluate the litter detector selected in `AI_STRATEGY.md`. CPU inference must run. Do not download AerialWaste in this stage.
+Stage 5.1–5.8 are written. Frozen TACO-1 v2 test results are in `STAGE5_FROZEN_TEST_EVALUATION.md`. Local FastAPI advisory wiring is in `STAGE5_FASTAPI_INTEGRATION.md`. Citizen and supervisor overlays are in `STAGE5_FRONTEND_AND_E2E.md`. ResNet-50 FPN remains the detector. Photographs and checkpoints stay gitignored.
 
 ## Stage 6 — disruption
 
-Insert a verified cleanup. Recover from worker absence and vehicle breakdown. Freeze completed work. Re-plan the secondary haul.
+Implemented locally on 3 December 2026. Stage 6.1 stabilized recovery. Stage 6.2 closed the remaining supervisor complaint Playwright failures (`STAGE6_BROWSER_REGRESSION_CLOSURE.md`). Field views stay ward-wide synthetic codes.
 
 ## Stage 7 — evidence and duplicates
 
-Completion photographs, supervisor acceptance, citizen status, and the supporting duplicate-candidate review.
+Implemented locally on 3 December 2026. Completion photographs, supervisor acceptance, citizen linked/resolved status, and supporting duplicate-candidate review. See `STAGE7_EVIDENCE_AND_DUPLICATES.md`. Do not start Stage 8 until explicitly authorized.
 
 ## Stage 8 — evaluation and, only after a further approval, AWS hosting
 
-Shared-scenario comparison, duplicate ablation, Playwright coverage of the 17 steps, Docker images, and GitHub Actions.
+Stage 8.1 (3 December 2026) wrote the cost, architecture, security, cleanup, and acceptance pack. Stage 8 academic hosting (4 December 2026) compared Vercel/Render/EC2 with measured RAM and a D37 licence split; recommended `t4g.small` + Supabase Free. **No AWS, Render, Vercel, or hosted Supabase resources.** Apply still needs a separate approval that names a budget.
+
+Shared-scenario comparison, duplicate ablation, Playwright coverage of the 17 steps, Docker images, and GitHub Actions remain later packaging unless 8.2 includes them.
 
 AWS hosting is part of this stage and does not start until these exist in writing:
 

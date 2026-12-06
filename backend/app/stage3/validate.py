@@ -12,7 +12,16 @@ def validate(problem: Problem, plan: Plan) -> tuple[str, list[Violation]]:
     vehicles = {vehicle.id: vehicle for vehicle in problem.vehicles}
     served = {item.task_id for item in plan.assignments} | {stop.task_id for stop in plan.stops if stop.task_id}
     unserved = {item.task_id: item.reason for item in plan.unserved}
+    completed = set(problem.completed_task_ids)
+    for stop in plan.stops:
+        if stop.task_id and stop.task_id in completed and not stop.frozen:
+            violations.append(Violation("completed_reassigned", stop.task_id))
+    for assignment in plan.assignments:
+        if assignment.task_id in completed and assignment.kind == "field" and not assignment.frozen:
+            violations.append(Violation("completed_reassigned", assignment.task_id))
     for task in problem.tasks:
+        if task.id in completed:
+            continue
         if task.mandatory and task.id not in served:
             violations.append(Violation("mandatory_unserved", task.id))
         if task.id in unserved and task.mandatory:
@@ -23,11 +32,13 @@ def validate(problem: Problem, plan: Plan) -> tuple[str, list[Violation]]:
     _vehicles(problem, plan, vehicles, tasks, violations)
     _mass(problem, plan, violations)
     for task in problem.tasks:
+        if task.id in completed:
+            continue
         if not task.mandatory and task.id not in served and task.id not in unserved:
             violations.append(Violation("optional_not_reported", task.id))
     if violations:
         return "mandatory_constraint_violation", violations
-    if any(not task.mandatory and task.id not in served for task in problem.tasks):
+    if any(not task.mandatory and task.id not in served and task.id not in completed for task in problem.tasks):
         return "feasible_with_optional_unserved", []
     return "feasible", []
 
@@ -38,6 +49,8 @@ def _workers(problem: Problem, plan: Plan, workers, tasks, violations: list[Viol
         by_worker.setdefault(assignment.worker_id, []).append(assignment)
         worker = workers.get(assignment.worker_id)
         task = tasks.get(assignment.task_id)
+        if assignment.frozen:
+            continue
         if worker is None or not worker.available:
             violations.append(Violation("worker_unavailable", assignment.worker_id))
             continue
@@ -95,10 +108,13 @@ def _vehicles(problem: Problem, plan: Plan, vehicles, tasks, violations: list[Vi
         crew_of.setdefault(vehicle_id, []).append((worker_id, role))
     for vehicle_id, stops in grouped.items():
         vehicle = vehicles.get(vehicle_id)
+        live = [stop for stop in stops if not stop.frozen]
+        if not live:
+            continue
         if vehicle is None or not vehicle.available:
             violations.append(Violation("vehicle_unavailable", vehicle_id))
             continue
-        ordered = sorted(stops, key=lambda stop: stop.sequence)
+        ordered = sorted(stops, key=lambda stop: (stop.arrive_min, stop.sequence))
         load = vehicle.initial_load_kg
         previous = None
         for stop in ordered:
@@ -109,7 +125,9 @@ def _vehicles(problem: Problem, plan: Plan, vehicles, tasks, violations: list[Vi
                 elif stop.arrive_min < previous.depart_min + hop.minutes:
                     violations.append(Violation("travel_mismatch", f"{vehicle_id}:{stop.sequence}"))
             if stop.kind in {"collection", "cleanup"} and stop.task_id:
-                task = tasks[stop.task_id]
+                task = tasks.get(stop.task_id)
+                if task is None:
+                    continue
                 if task.stream not in vehicle.streams:
                     violations.append(Violation("waste_incompatible", task.id))
                 demand = task.demand_kg or 0
@@ -188,9 +206,11 @@ def _mass(problem: Problem, plan: Plan, violations: list[Violation]) -> None:
     collected: dict[str, int] = {}
     for stop in plan.stops:
         if stop.kind in {"collection", "cleanup"} and stop.task_id:
-            task = tasks[stop.task_id]
-            if task.demand_kg:
+            task = tasks.get(stop.task_id)
+            if task and task.demand_kg:
                 collected[task.stream or ""] = collected.get(task.stream or "", 0) + task.demand_kg
+    for load in problem.pending_loads:
+        collected[load[2]] = collected.get(load[2], 0) + int(load[3])
     hauled: dict[str, int] = {}
     for move in plan.secondary:
         hauled[move.stream] = hauled.get(move.stream, 0) + move.quantity_kg

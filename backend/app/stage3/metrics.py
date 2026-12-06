@@ -23,8 +23,8 @@ def metrics_for(problem: Problem, plan: Plan, runtime_ms: int, violation_count: 
     hauled: dict[str, int] = {}
     for stop in plan.stops:
         if stop.kind in {"collection", "cleanup"} and stop.task_id:
-            task = tasks[stop.task_id]
-            if task.demand_kg:
+            task = tasks.get(stop.task_id)
+            if task and task.demand_kg:
                 collected[task.stream or ""] = collected.get(task.stream or "", 0) + task.demand_kg
     for move in plan.secondary:
         if move.quantity_kg > 0:

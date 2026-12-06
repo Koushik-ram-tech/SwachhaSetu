@@ -15,7 +15,7 @@ Security starts in Stage 1. Stage 4 complaint rows and photographs follow the ru
 
 ## Photographs
 
-Citizen images are untrusted. FastAPI limits size to 5 MB, decodes JPEG/PNG/WebP with Pillow, rejects other formats, resizes bounds 32–4096 px, re-encodes JPEG, and drops EXIF. Confirmed coordinates are stored on `complaints`, not in the file. Bucket `complaint-photographs` is private. Authenticated clients cannot insert, update, or delete objects in that bucket. The API uploads and downloads with the service-role key. Photograph bytes are returned only after a complaint-row authorization check. Failed complaint inserts delete the uploaded object. Direct anonymous public URLs are refused.
+Citizen images are untrusted. FastAPI limits size to 5 MB, decodes JPEG/PNG/WebP with Pillow, rejects other formats, applies EXIF orientation, bounds 32–4096 px with a decompression-bomb cap, re-encodes JPEG, and drops EXIF. Confirmed coordinates are stored on `complaints`, not in the file. Bucket `complaint-photographs` is private. Authenticated clients cannot insert, update, or delete objects in that bucket. The API uploads and downloads with the service-role key. Photograph bytes are returned only after a complaint-row authorization check. Failed complaint inserts delete the uploaded object. Direct anonymous public URLs are refused. Detector jobs read the same private object; they do not fetch citizen-supplied URLs. Authenticated clients cannot select or insert `image_predictions` over PostgREST. FastAPI returns advisory boxes to the reporting citizen and uncertain boxes only to authorized supervisors.
 
 ## Complaint lifecycle
 
@@ -23,7 +23,7 @@ Illegal status jumps are rejected by a BEFORE trigger and by the API. Status his
 
 ## Abuse and consistency
 
-Complaint creation uses an idempotency key per reporter and a 24-hour cap (`COMPLAINT_DAILY_LIMIT`, default 20). Exceeding the cap returns HTTP 429. Uploads stop at 5 MB plus a small multipart allowance and return HTTP 413. Approvals remain conditional on the plan fingerprint. Adding a verified cleanup task changes scenario inputs, so an existing approved plan becomes stale. That is required. Dynamic insertion into a live route is Stage 6.
+Complaint creation uses an idempotency key per reporter and a 24-hour cap (`COMPLAINT_DAILY_LIMIT`, default 20). Exceeding the cap returns HTTP 429. Uploads stop at 5 MB plus a small multipart allowance and return HTTP 413. Approvals remain conditional on the plan fingerprint. Adding a verified cleanup task changes scenario inputs, so an existing approved plan becomes stale. That is required. Stage 6 records disruptions through `record_operational_disruption` and recovers into a new proposed plan. Citizens cannot write disruption rows. Workers and drivers cannot approve recoveries or read draft proposals. Authenticated clients cannot INSERT `disruption_events` over PostgREST. `record_operational_disruption` is `SECURITY DEFINER` with `search_path=public`, a supervisor/admin check before plan lookup, and ward `can_manage_operations`. `anon` cannot EXECUTE that RPC. Stage 7 duplicate confirm/reject and cleanup-evidence accept use the same pattern. Hosted Profile A (Stage 8.1) must keep `COMPLAINT_DAILY_LIMIT=20` and `DETECTION_ENABLED=false`; the Playwright cap of 1000 is confined to `scripts/run-api-e2e.sh` and pytest `conftest.py`.
 
 ## People and places
 

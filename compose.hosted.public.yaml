@@ -1,0 +1,12 @@
+# Do not apply until public HTTPS on 3-26-237-95.sslip.io is approved.
+# Let's Encrypt HTTP-01 needs 80/443 reachable from the internet.
+services:
+  caddy:
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      PUBLIC_HOST: 3-26-237-95.sslip.io
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro

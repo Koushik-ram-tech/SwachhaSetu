@@ -1,0 +1,144 @@
+{
+  "resnet50_fpn": {
+    "architecture": "torchvision.models.detection.fasterrcnn_resnet50_fpn",
+    "weight_meta": {
+      "enum": "FasterRCNN_ResNet50_FPN_Weights.COCO_V1",
+      "url": "https://download.pytorch.org/models/fasterrcnn_resnet50_fpn_coco-258fb6c6.pth",
+      "box_map_coco_val2017": 37.0,
+      "library_license": "torchvision BSD-3-Clause; pretrained weight terms per torchvision notice",
+      "trainable_backbone_layers_default": 3,
+      "not_used": "fasterrcnn_mobilenet_v3_large_320_fpn"
+    },
+    "local_coco_weights": "/Users/koushikram/.cache/torch/hub/checkpoints/fasterrcnn_resnet50_fpn_coco-258fb6c6.pth",
+    "input_min_size": 640,
+    "input_max_size": 1024,
+    "total_parameters": 41299161,
+    "trainable_parameters": 41076761,
+    "frozen_parameters": 222400,
+    "frozen_parameter_count_tensors": 11,
+    "trainable_parameter_count_tensors": 72,
+    "module_prefixes": {
+      "backbone": {
+        "total": 26799296,
+        "trainable": 26576896,
+        "frozen": 222400
+      },
+      "rpn": {
+        "total": 593935,
+        "trainable": 593935,
+        "frozen": 0
+      },
+      "roi_heads": {
+        "total": 13905930,
+        "trainable": 13905930,
+        "frozen": 0
+      }
+    },
+    "backbone_body_frozen_children": [
+      "conv1",
+      "layer1"
+    ],
+    "backbone_body_trainable_children": [
+      "layer2",
+      "layer3",
+      "layer4"
+    ],
+    "first_frozen": [
+      "backbone.body.conv1.weight",
+      "backbone.body.layer1.0.conv1.weight",
+      "backbone.body.layer1.0.conv2.weight",
+      "backbone.body.layer1.0.conv3.weight",
+      "backbone.body.layer1.0.downsample.0.weight",
+      "backbone.body.layer1.1.conv1.weight",
+      "backbone.body.layer1.1.conv2.weight",
+      "backbone.body.layer1.1.conv3.weight"
+    ],
+    "first_trainable": [
+      "backbone.body.layer2.0.conv1.weight",
+      "backbone.body.layer2.0.conv2.weight",
+      "backbone.body.layer2.0.conv3.weight",
+      "backbone.body.layer2.0.downsample.0.weight",
+      "backbone.body.layer2.1.conv1.weight",
+      "backbone.body.layer2.1.conv2.weight",
+      "backbone.body.layer2.1.conv3.weight",
+      "backbone.body.layer2.2.conv1.weight"
+    ]
+  },
+  "mobilenet_v3_large_fpn": {
+    "architecture": "torchvision.models.detection.fasterrcnn_mobilenet_v3_large_fpn",
+    "weight_meta": {
+      "enum": "FasterRCNN_MobileNet_V3_Large_FPN_Weights.COCO_V1",
+      "url": "https://download.pytorch.org/models/fasterrcnn_mobilenet_v3_large_fpn-fb6a3cc7.pth",
+      "box_map_coco_val2017": 32.8,
+      "library_license": "torchvision BSD-3-Clause; pretrained weight terms per torchvision notice",
+      "trainable_backbone_layers_default": 3,
+      "not_used": "fasterrcnn_mobilenet_v3_large_320_fpn"
+    },
+    "local_coco_weights": "/Users/koushikram/.cache/torch/hub/checkpoints/fasterrcnn_mobilenet_v3_large_fpn-fb6a3cc7.pth",
+    "input_min_size": 640,
+    "input_max_size": 1024,
+    "total_parameters": 18930229,
+    "trainable_parameters": 18871333,
+    "frozen_parameters": 58896,
+    "frozen_parameter_count_tensors": 30,
+    "trainable_parameter_count_tensors": 70,
+    "module_prefixes": {
+      "backbone": {
+        "total": 4414944,
+        "trainable": 4356048,
+        "frozen": 58896
+      },
+      "rpn": {
+        "total": 609355,
+        "trainable": 609355,
+        "frozen": 0
+      },
+      "roi_heads": {
+        "total": 13905930,
+        "trainable": 13905930,
+        "frozen": 0
+      }
+    },
+    "backbone_body_frozen_children": [
+      "0",
+      "1",
+      "2",
+      "3",
+      "4",
+      "5",
+      "6"
+    ],
+    "backbone_body_trainable_children": [
+      "7",
+      "8",
+      "9",
+      "10",
+      "11",
+      "12",
+      "13",
+      "14",
+      "15",
+      "16"
+    ],
+    "first_frozen": [
+      "backbone.body.0.0.weight",
+      "backbone.body.1.block.0.0.weight",
+      "backbone.body.1.block.1.0.weight",
+      "backbone.body.2.block.0.0.weight",
+      "backbone.body.2.block.1.0.weight",
+      "backbone.body.2.block.2.0.weight",
+      "backbone.body.3.block.0.0.weight",
+      "backbone.body.3.block.1.0.weight"
+    ],
+    "first_trainable": [
+      "backbone.body.7.block.0.0.weight",
+      "backbone.body.7.block.1.0.weight",
+      "backbone.body.7.block.2.0.weight",
+      "backbone.body.8.block.0.0.weight",
+      "backbone.body.8.block.1.0.weight",
+      "backbone.body.8.block.2.0.weight",
+      "backbone.body.9.block.0.0.weight",
+      "backbone.body.9.block.1.0.weight"
+    ]
+  }
+}

@@ -43,16 +43,16 @@ Identity remains as above. Add:
 - `waste_incidents`, `incident_complaint_links`, `image_predictions`, `incident_reviews`
 - `collection_tasks`, `routes`, `route_stops`, `secondary_hauls`
 - `optimization_runs`, `proposed_plans`, `plan_approvals`
-- `disruption_events`, `cleanup_evidence`
+- `disruption_events` (Stage 6), `cleanup_evidence` (Stage 7)
 - `experiment_scenarios`, `experiment_runs`, `experiment_metrics`
 
 Every operational row has `provenance` and, where relevant, `boundary_version`. Historical vehicle registration numbers and simulated vehicle ids are different tables.
 
 ## State transitions
 
-Complaint (Stage 4, stored): `submitted`, `under_review`, `needs_clarification`, `verified`, `rejected`, `cleanup_task_created`. A citizen creates and reads their own complaint and may add a clarification only while the status is `needs_clarification`. Supervisors and administrators perform review, rejection, verification, and cleanup-task creation. `scheduled` and `resolved` remain later-stage states and are not written in Stage 4.
+Complaint (Stage 4–7, stored): `submitted`, `under_review`, `needs_clarification`, `verified`, `rejected`, `cleanup_task_created`, `linked`, `resolved`. A citizen creates and reads their own complaint and may add a clarification only while the status is `needs_clarification`. Supervisors and administrators perform review, rejection, verification, cleanup-task creation, duplicate decisions, and completion-evidence acceptance.
 
-Incident: `candidate`, `verified`, `merged`, `recurrence`, `closed`. Merge keeps the original complaint rows and links them. Recurrence is a new incident that points at a closed one.
+Incident (Stage 7, stored): `open`, `closed`, `recurrence`. Confirmed duplicates keep original complaint rows and link them. A new report near a resolved incident is a candidate with `near_resolved`, not an automatic duplicate.
 
 Task: `planned`, `approved`, `in_progress`, `completed`, `unserved`, `deferred`. A mandatory task cannot move to `unserved` on an approved plan.
 
@@ -62,7 +62,7 @@ Plan: `proposed`, `approved`, `rejected`, `superseded`. Approval stores the vali
 
 Evidence: `uploaded`, `accepted`, `rejected`. Citizen-visible status changes only after acceptance.
 
-Disruption: `recorded`, `replanned`, `accepted`, `unrecoverable`.
+Disruption (Stage 6, stored): `recorded`, `recovery_proposed`, `accepted`, `rejected`, `unrecoverable`. Plan status may be `disrupted`. Recovery proposals are ordinary `operational_plans` with `parent_plan_id`.
 
 ## Storage
 
@@ -92,9 +92,26 @@ Stage 3.1 migration `20261202023000_stage31_inputs.sql` adds `reposition_from`, 
 
 Migrations `20261202140000_stage4_complaints.sql` and `20261202150000_stage4_audit_insert.sql`.
 
-- `complaints`: reference, reporter, description, citizen-selected coordinates, location source, `in_research_extent`, location verification (`citizen_selected` | `outside_study_area` | `supervisor_assigned`), optional context ward, supervisor-assigned ward, status, citizen-visible notes, supervisor-only notes, clarification fields, verified waste and resource requirements, service window, `cleanup_task_id`, idempotency key.
-- `complaint_images`: private storage path, decoded size, SHA-256 of the re-encoded JPEG, `exif_stripped`. `perceptual_hash` is nullable for later work.
+- `complaints`: reference, reporter, description, citizen-selected coordinates, geography `geom`, location source, `in_research_extent`, location verification (`citizen_selected` | `outside_study_area` | `supervisor_assigned`), optional context ward, supervisor-assigned ward, status, citizen-visible notes, supervisor-only notes, clarification fields, verified waste and resource requirements, service window, `cleanup_task_id`, `incident_id`, idempotency key.
+- `complaint_images`: private storage path, decoded size, SHA-256 of the re-encoded JPEG, `perceptual_hash` (64-bit dHash hex), `exif_stripped`.
 - `complaint_status_history`: actor, from/to status, internal reason, citizen-visible note.
-- `complaint_duplicate_candidates`: unused stub for later hash or embedding review. No automatic merge.
+- `complaint_duplicate_candidates`: spatial/time/hash suggestions with reason codes and evidence JSON. Status `candidate`, `dismissed`, `confirmed` (`merged` retained in the check). No automatic merge.
+- `waste_incidents`, `incident_complaint_links`: supervisor-confirmed incident ownership. One incident per complaint.
+- `cleanup_evidence`: completion photographs (`uploaded` / `accepted` / `rejected`). Citizen-visible `resolved` only after acceptance.
 
 `collection_tasks.source_complaint_id` is unique. Provenance may be `synthetic_simulation` or `citizen_verified_complaint`. Optional kilograms, if a supervisor supplies them, go to `optimization_demands` with provenance `supervisor_confirmed`. They never fill `collection_tasks.estimated_quantity`.
+
+## Stage 5.7 tables
+
+Migration `20261202220000_stage57_image_predictions.sql`.
+
+- `image_predictions`: advisory detector output for one `complaint_images` row. Status `pending`, `processing`, `completed`, `failed`, `unavailable`. Boxes use `oriented_normalized_xyxy`. Completed rows with zero advisory/uncertain boxes are valid. These rows never set complaint status, kilograms, urgency, team size, or vehicle assignment.
+- `detection_jobs`: durable one-row-per-image queue claimed with `SKIP LOCKED`. `claim_id` identifies the active worker claim so a late finish cannot overwrite a recovered job. Authenticated clients cannot read or write this table. `image_predictions` is also not selectable via PostgREST; FastAPI returns filtered analysis after complaint authorization.
+
+## Stage 6 tables
+
+Migration `20261203020000_stage6_disruption.sql`.
+
+- `disruption_events`: simulated vehicle breakdown or worker absence against an approved or disrupted plan. Completed task keys are supervisor-declared. Authenticated clients cannot INSERT this table; `record_operational_disruption` is the write path.
+- `operational_plans.parent_plan_id`, `disruption_ids`, `preserved_completed`, and status `disrupted`.
+- `frozen` on `plan_assignments`, `plan_stops`, and `plan_secondary`.

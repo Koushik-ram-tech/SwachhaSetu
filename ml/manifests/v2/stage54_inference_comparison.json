@@ -1,0 +1,179 @@
+{
+  "n_val": 225,
+  "test_set_used": false,
+  "warmup": 5,
+  "models": {
+    "resnet50_fpn": {
+      "checkpoint": "/Users/koushikram/Documents/SwachhaSetu/data/cache/stage5/runs/baseline_resnet50/best.pt",
+      "checkpoint_bytes": 330056225,
+      "inference_state_dict_bytes": 165727719,
+      "architecture": "torchvision.models.detection.fasterrcnn_resnet50_fpn",
+      "selected_epoch_in_file": 7,
+      "best_epoch_field": 5,
+      "total_parameters": 41299161,
+      "trainable_parameters": 41076761,
+      "frozen_parameters": 222400,
+      "frozen_parameter_count_tensors": 11,
+      "trainable_parameter_count_tensors": 72,
+      "module_prefixes": {
+        "backbone": {
+          "total": 26799296,
+          "trainable": 26576896,
+          "frozen": 222400
+        },
+        "rpn": {
+          "total": 593935,
+          "trainable": 593935,
+          "frozen": 0
+        },
+        "roi_heads": {
+          "total": 13905930,
+          "trainable": 13905930,
+          "frozen": 0
+        }
+      },
+      "backbone_body_frozen_children": [
+        "conv1",
+        "layer1"
+      ],
+      "backbone_body_trainable_children": [
+        "layer2",
+        "layer3",
+        "layer4"
+      ],
+      "first_frozen": [
+        "backbone.body.conv1.weight",
+        "backbone.body.layer1.0.conv1.weight",
+        "backbone.body.layer1.0.conv2.weight",
+        "backbone.body.layer1.0.conv3.weight",
+        "backbone.body.layer1.0.downsample.0.weight",
+        "backbone.body.layer1.1.conv1.weight",
+        "backbone.body.layer1.1.conv2.weight",
+        "backbone.body.layer1.1.conv3.weight"
+      ],
+      "first_trainable": [
+        "backbone.body.layer2.0.conv1.weight",
+        "backbone.body.layer2.0.conv2.weight",
+        "backbone.body.layer2.0.conv3.weight",
+        "backbone.body.layer2.0.downsample.0.weight",
+        "backbone.body.layer2.1.conv1.weight",
+        "backbone.body.layer2.1.conv2.weight",
+        "backbone.body.layer2.1.conv3.weight",
+        "backbone.body.layer2.2.conv1.weight"
+      ],
+      "latency": {
+        "cpu": {
+          "n": 220,
+          "warmup": 5,
+          "median_ms": 498.9800205003121,
+          "p95_ms": 593.3029579900904,
+          "mean_ms": 496.8691145771035,
+          "min_ms": 387.79141700069886,
+          "max_ms": 665.1677079935325
+        },
+        "mps": {
+          "n": 220,
+          "warmup": 5,
+          "median_ms": 298.1649165012641,
+          "p95_ms": 342.51933300402015,
+          "mean_ms": 303.06628328127607,
+          "min_ms": 256.11779201426543,
+          "max_ms": 486.33612498815637
+        }
+      },
+      "mps_allocated_bytes_after_load": 165622528
+    },
+    "mobilenet_v3_large_fpn": {
+      "checkpoint": "/Users/koushikram/Documents/SwachhaSetu/data/cache/stage5/runs/lightweight_mobilenet_v3_large_fpn/best.pt",
+      "checkpoint_bytes": 151528315,
+      "inference_state_dict_bytes": 76019299,
+      "architecture": "torchvision.models.detection.fasterrcnn_mobilenet_v3_large_fpn",
+      "selected_epoch_in_file": 14,
+      "best_epoch_field": 13,
+      "total_parameters": 18930229,
+      "trainable_parameters": 18871333,
+      "frozen_parameters": 58896,
+      "frozen_parameter_count_tensors": 30,
+      "trainable_parameter_count_tensors": 70,
+      "module_prefixes": {
+        "backbone": {
+          "total": 4414944,
+          "trainable": 4356048,
+          "frozen": 58896
+        },
+        "rpn": {
+          "total": 609355,
+          "trainable": 609355,
+          "frozen": 0
+        },
+        "roi_heads": {
+          "total": 13905930,
+          "trainable": 13905930,
+          "frozen": 0
+        }
+      },
+      "backbone_body_frozen_children": [
+        "0",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6"
+      ],
+      "backbone_body_trainable_children": [
+        "7",
+        "8",
+        "9",
+        "10",
+        "11",
+        "12",
+        "13",
+        "14",
+        "15",
+        "16"
+      ],
+      "first_frozen": [
+        "backbone.body.0.0.weight",
+        "backbone.body.1.block.0.0.weight",
+        "backbone.body.1.block.1.0.weight",
+        "backbone.body.2.block.0.0.weight",
+        "backbone.body.2.block.1.0.weight",
+        "backbone.body.2.block.2.0.weight",
+        "backbone.body.3.block.0.0.weight",
+        "backbone.body.3.block.1.0.weight"
+      ],
+      "first_trainable": [
+        "backbone.body.7.block.0.0.weight",
+        "backbone.body.7.block.1.0.weight",
+        "backbone.body.7.block.2.0.weight",
+        "backbone.body.8.block.0.0.weight",
+        "backbone.body.8.block.1.0.weight",
+        "backbone.body.8.block.2.0.weight",
+        "backbone.body.9.block.0.0.weight",
+        "backbone.body.9.block.1.0.weight"
+      ],
+      "latency": {
+        "cpu": {
+          "n": 220,
+          "warmup": 5,
+          "median_ms": 165.38054199918406,
+          "p95_ms": 214.99062501243316,
+          "mean_ms": 171.58949356843632,
+          "min_ms": 133.83691699709743,
+          "max_ms": 295.1491249987157
+        },
+        "mps": {
+          "n": 220,
+          "warmup": 5,
+          "median_ms": 76.11404150520684,
+          "p95_ms": 125.87687499762978,
+          "mean_ms": 83.78027571763431,
+          "min_ms": 57.07054199592676,
+          "max_ms": 210.70712499204092
+        }
+      },
+      "mps_allocated_bytes_after_load": 75939584
+    }
+  }
+}

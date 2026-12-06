@@ -1,43 +1,82 @@
 # Design system
 
-Stage 3.3 applies one visual system to the existing React application. It does not change the API, the solver, or the database.
+This describes the interface for the simple five-role application (D39). The workflow screens stay plain. The brand, motion and homepage carry the visual impression.
 
-## Palette
+## Palette and themes
 
-Light surfaces use warm ivory `#F8F5EF`, white cards `#FFFFFF`, petroleum blue `#14353F`, muted bronze `#B18A50`, soft sand `#EADCC7`, and muted slate `#526168`.
+Tokens live in `frontend/src/index.css` as `--ss-*` variables. Tailwind reads them through `@theme inline`, so `bg-card`, `text-muted` and the others change with the theme.
 
-Dark surfaces are layered: midnight page `#102126`, deep slate cards `#1B3037`, and a darker workspace rail. Text is soft ivory `#F3F0E9`. Secondary copy stays a cool grey, `#B7C5C8`. Champagne `#CDBA96` is reserved for rules, signals, and the outline action.
+| Token | Light | Dark |
+|---|---|---|
+| paper | `#F8F5EF` warm ivory | `#0F1F24` midnight |
+| card | `#FFFFFF` | `#172C33` deep slate |
+| ink | `#14353F` petroleum | `#F3F0E9` soft ivory |
+| brand (primary button) | `#14353F` | `#CDBA96` champagne |
+| gold | `#B18A50` muted bronze | `#CDBA96` champagne |
+
+The petroleum rail (`#102126`) and the hero banner stay dark in both themes.
+
+The choice is `light`, `dark` or `system`. It is stored in `localStorage` under `swachhasetu.theme`. A script in `index.html` applies it before React paints. `src/theme/theme.ts` is a small external store, so no provider is needed. In dark mode, map tiles are filtered to match.
+
+Base rules sit in `@layer base` and shared classes (`.btn`, `.card`, `.tab`) in `@layer components`. Tailwind utilities therefore always win. Without this, rules such as `button { color: inherit }` silently overrode utility colours.
 
 ## Type
 
-Manrope is the interface face. Kannada text uses Noto Sans Kannada through the `lang="kn"` attribute. Both faces are served from Google Fonts under the SIL Open Font License.
-
-## Theme
-
-The choice is `light`, `dark`, or `system`, stored in `localStorage` under `swachhasetu.theme`. A visitor with no saved choice starts in light mode. A small script in `index.html` applies the choice before React paints. Changing theme does not clear the auth session or the selected scenario, which stays in `sessionStorage`.
-
-## Homepage
-
-The public homepage is accepted and is not redesigned in later Stage 3.3 steps. It keeps the Fintech-adapted composition, SetuPulse, the isometric truck, miniature vehicles, and the collection-route demonstration.
+Manrope is the interface face. Kannada text uses Noto Sans Kannada through `lang="kn"`. Both come from Google Fonts under the SIL Open Font License.
 
 ## LiveOrb
 
-The LiveOrb in this repository is an original SVG brand mark. Interaction ideas such as pointer gaze and idle glance follow a supplied reference text that did not include a license, so the reference component was not copied. Interactive LiveOrb is used on the public header and authentication pages. Operational shells use a compact, non-interactive mark. It is branding, not a chatbot.
+The LiveOrb (`src/brand/live-orb.tsx`) is the logo everywhere. It is an original SVG. Its interaction ideas follow the supplied reference text, but no code was copied, because that text has no license.
 
-## Authentication
+- Its eyes follow the pointer.
+- It blinks and glances around when the pointer is idle.
+- It squishes when pressed.
+- It pauses when off screen and holds still under reduced motion.
 
-Sign-in and registration share a two-column composition on wide viewports and a stacked form on small screens. Password fields include a show/hide control. Public registration still creates a citizen account only. There is no social login.
+It is a brand mark, not a chatbot.
 
-## Authenticated shell
+## SetuPulse
 
-Supervisor and administrator workspaces use a collapsible petroleum rail on desktop and a horizontally scrolling page strip on small screens. Citizen, worker, and driver workspaces use a compact bottom bar on small screens and the same rail on large screens. The header holds theme and account actions only. No notification bell or global search is shown.
+`src/brand/SetuPulse.tsx` shows Citizens, Workforce, Fleet and Supervisors connected around the bridge. It has animated signals and a slight pointer parallax. Hovering or tapping a node says what that role does. It appears on the sign-in pages and on the homepage's live pulse section.
 
-## Role screens
+## Homepage
 
-Citizen, worker, and driver overviews are short, mobile-first, and labelled when a workflow is planned. Supervisor operations use metric cards from stored scenario counts, not municipal totals. Operational tables stay tables and scroll horizontally on small screens. The Route Planner is map-first on wide screens, with stored-geometry playback labelled as simulated. Synthetic networks stay as stop lists and are not drawn over tiles.
+The homepage keeps the framed composition adapted from the MIT-licensed Fintech landing reference:
 
-Public authentication headers clip rather than overflow at 320 px. The wordmark on the homepage may crop inside the framed footer; that is decorative, not a layout defect.
+- a circuit board with moving mini vehicles;
+- a floating, pointer-tilted collection truck;
+- a scroll-lit statement;
+- satin feature cards.
+
+All copy describes the real workflow. The "Live city pulse" numbers come from `GET /public/pulse`. That endpoint returns aggregate counts only, cached for 30 seconds.
+
+## Public pages and photographs
+
+The homepage links to three public pages that share `PublicLayout`: the live map (`/map`), the waste guide (`/guide`) and About (`/about`). The homepage adds an "On the ground" photo strip and a "Four bins" guide teaser.
+
+Photographs are openly licensed Wikimedia Commons images, listed in `src/content/photos.ts`. Every photo carries a small author and licence caption, and About has the full credits. Photos illustrate the city and the work. None of them is presented as SwachhaSetu in use.
+
+The map's circle colours are green for cleaned, amber for being cleaned and red for waiting. Cells are about 550 m across, so no report can be located exactly.
+
+## Signed-in shell
+
+- **Desktop (≥1024 px):** a petroleum side rail holding the live logo, the role's few nav items, the theme control and the account menu.
+- **Tablet:** a top bar with pill navigation.
+- **Phone:** a top bar plus a bottom tab bar.
+
+Each role's home screen opens with a dark hero banner. It shows a greeting, the live orb, the next action and live numbers.
+
+## Choice tiles and chips
+
+`.choice` tiles (with `aria-pressed`) are used for the optional waste type and size. `.chip` shows those values, plus "Waiting 2 days", on supervisor lists. The supervisor's accept dialog opens with a gold-edged "Suggested crew" card.
 
 ## Motion
 
-Operational dashboards do not use continuous decorative animation. Route playback is a user-started step through stored geometry. Reduced motion disables LiveOrb idle motion and homepage pulse motion.
+- Pages rise in.
+- Lists stagger.
+- Stats count up.
+- Cards lift on hover.
+- Loading uses shimmering skeletons.
+- Dialogs slide up as sheets on phones.
+
+`prefers-reduced-motion` turns animation off globally.

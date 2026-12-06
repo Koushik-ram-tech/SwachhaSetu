@@ -1,0 +1,66 @@
+{
+  "measured_at": "2026-12-04",
+  "host": "macOS-27.2.1-arm64-arm-64bit",
+  "note": "Planning and detection were measured in separate processes. Combined peak is the sum of the two peaks, which overestimates a single process that already shares the interpreter.",
+  "planning": {
+    "process": "planning",
+    "python": "/Users/koushikram/Documents/SwachhaSetu/backend/.venv/bin/python",
+    "points": [
+      {
+        "label": "import_start",
+        "rss_bytes": 16236544,
+        "rss_mib": 15.5
+      },
+      {
+        "label": "after_solver_import",
+        "rss_bytes": 108249088,
+        "rss_mib": 103.2
+      },
+      {
+        "label": "after_hand_checked_solve",
+        "rss_bytes": 123305984,
+        "rss_mib": 117.6,
+        "solver_status": "feasible",
+        "validator_outcome": "feasible",
+        "elapsed_ms": 9
+      }
+    ],
+    "peak_rss_mib": 117.6
+  },
+  "detection": {
+    "process": "detection",
+    "python": "/Users/koushikram/Documents/SwachhaSetu/ml/.venv/bin/python",
+    "checkpoint": "/Users/koushikram/Documents/SwachhaSetu/data/cache/stage5/runs/baseline_resnet50/inference_only.pt",
+    "points": [
+      {
+        "label": "import_start",
+        "rss_bytes": 16072704,
+        "rss_mib": 15.3
+      },
+      {
+        "label": "after_detector_import",
+        "rss_bytes": 28016640,
+        "rss_mib": 26.7,
+        "checkpoint": "data/cache/stage5/runs/baseline_resnet50/inference_only.pt"
+      },
+      {
+        "label": "after_model_load",
+        "rss_bytes": 638599168,
+        "rss_mib": 609.0
+      },
+      {
+        "label": "after_cpu_inference",
+        "rss_bytes": 1164607488,
+        "rss_mib": 1110.7,
+        "elapsed_ms": 596,
+        "box_count": 34,
+        "width": 640,
+        "height": 480,
+        "advisory_not_weight": true
+      }
+    ],
+    "peak_rss_mib": 1110.7
+  },
+  "sum_of_peaks_mib": 1228.3,
+  "recommended_ram_gib_floor": 2
+}

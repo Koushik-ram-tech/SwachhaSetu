@@ -1,0 +1,9 @@
+# Isolated Stage 5 ML environment. Do not install these into backend/.venv.
+# macOS 14+ arm64 wheels. No CUDA packages.
+torch==2.15.0
+torchvision==0.29.2
+pillow==13.0.0
+numpy==2.4.6
+pycocotools==2.0.11
+matplotlib==3.11.2
+requests==2.34.2

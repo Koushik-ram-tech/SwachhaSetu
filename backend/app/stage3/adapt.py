@@ -23,6 +23,7 @@ from app.stage3.persist import EJIPURA
 
 DEMO_CODE = "ops-sync-demo-2"
 ROAD_CODE = "ops-road-demo"
+RECOVERY_CODE = "ops-recovery-demo"
 PREPARE_VERSION = "stage31-prepare-1"
 ROAD_PREPARE_VERSION = "stage32-road-1"
 ROUTED = {
@@ -213,13 +214,13 @@ def ensure_road_demo(connection: psycopg.Connection, user_id: str) -> dict[str, 
     return {"scenario_id": scenario["id"], "code": ROAD_CODE, "network": "openstreetmap"}
 
 
-def ensure_sync_demo(connection: psycopg.Connection, user_id: str) -> dict[str, str]:
+def ensure_sync_demo(connection: psycopg.Connection, user_id: str, code: str = DEMO_CODE) -> dict[str, str]:
     found = connection.execute(
         "select id from public.scenarios where ward_id = %s and code = %s",
-        (EJIPURA, DEMO_CODE),
+        (EJIPURA, code),
     ).fetchone()
     if found:
-        return {"scenario_id": str(found["id"]), "code": DEMO_CODE}
+        return {"scenario_id": str(found["id"]), "code": code}
     assumptions = {
         **DEFAULT_ASSUMPTIONS,
         "version": "stage31-sync-demo",
@@ -256,7 +257,7 @@ def ensure_sync_demo(connection: psycopg.Connection, user_id: str) -> dict[str, 
         connection,
         user_id=user_id,
         ward_id=EJIPURA,
-        code=DEMO_CODE,
+        code=code,
         scenario_date=scenario_date,
         seed=148,
         assumptions=assumptions,
@@ -268,9 +269,70 @@ def ensure_sync_demo(connection: psycopg.Connection, user_id: str) -> dict[str, 
     _insert_facilities(connection, scenario, start, end)
     vehicles = _insert_vehicles(connection, scenario, assumptions, start, end)
     _assign_crews(connection, scenario["id"], vehicles)
-    _demo_tasks(connection, scenario, start, end, DEMO_CODE)
+    _demo_tasks(connection, scenario, start, end, code)
     connection.execute("update public.scenarios set status = 'generated' where id = %s", (scenario["id"],))
-    return {"scenario_id": scenario["id"], "code": DEMO_CODE}
+    return {"scenario_id": scenario["id"], "code": code}
+
+
+def ensure_recovery_demo(connection: psycopg.Connection, user_id: str, code: str = RECOVERY_CODE) -> dict[str, str]:
+    found = connection.execute(
+        "select id from public.scenarios where ward_id = %s and code = %s",
+        (EJIPURA, code),
+    ).fetchone()
+    if found:
+        return {"scenario_id": str(found["id"]), "code": code}
+    assumptions = {
+        **DEFAULT_ASSUMPTIONS,
+        "version": "stage6-recovery-demo",
+        "workforce": {
+            "pourakarmika": 4,
+            "auto_tipper_driver": 2,
+            "auto_tipper_helper": 2,
+            "compactor_driver": 1,
+            "compactor_helper": 1,
+            "supervisor": 1,
+            "note": "Simulated roster for disruption recovery. Not a municipal roster.",
+        },
+        "vehicles": {
+            "auto_tipper": {
+                "count": 2,
+                "capacity_kg": 1000,
+                "streams": ["wet"],
+                "note": "Two simulated wet-waste auto-tippers.",
+            },
+            "compactor": {
+                "count": 1,
+                "capacity_kg": 10000,
+                "streams": ["wet"],
+                "note": "One simulated wet-waste compactor.",
+            },
+        },
+        "blocks": "Recovery demonstration tasks. Synthetic simulation only.",
+    }
+    errors = validate_assumptions(assumptions)
+    if errors:
+        raise ValueError("; ".join(errors))
+    created = create_scenario(
+        connection,
+        user_id=user_id,
+        ward_id=EJIPURA,
+        code=code,
+        scenario_date=date.today(),
+        seed=148,
+        assumptions=assumptions,
+    )
+    row = connection.execute("select * from public.scenarios where id = %s", (created["id"],)).fetchone()
+    start, end = _window(row["scenario_date"], assumptions)
+    scenario = {"id": str(row["id"]), "ward_id": str(row["ward_id"]), "scenario_date": row["scenario_date"]}
+    _insert_people(connection, scenario, assumptions, start, end)
+    _insert_facilities(connection, scenario, start, end)
+    vehicles = _insert_vehicles(connection, scenario, assumptions, start, end)
+    _assign_crews(connection, scenario["id"], vehicles)
+    _demo_tasks(connection, scenario, start, end, code)
+    connection.execute("update public.scenarios set status = 'generated' where id = %s", (scenario["id"],))
+    stored = connection.execute("select * from public.scenarios where id = %s", (scenario["id"],)).fetchone()
+    prepare_scenario(connection, str(stored["id"]))
+    return {"scenario_id": str(stored["id"]), "code": code}
 
 
 def _demo_tasks(connection: psycopg.Connection, scenario: dict[str, Any], start, end, fingerprint: str) -> None:

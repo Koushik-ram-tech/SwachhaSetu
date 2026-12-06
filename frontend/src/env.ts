@@ -23,11 +23,19 @@ function read(name: keyof PublicConfig, viteValue: string | undefined): string {
   return runtime || fromEnv || ""
 }
 
+function resolveApiBaseUrl(raw: string): string {
+  const value = raw.trim()
+  if (!value || value === "same-origin" || value === ".") {
+    return window.location.origin
+  }
+  return value.replace(/\/$/, "")
+}
+
 export function loadPublicConfig(): PublicConfig {
   const config = {
     supabaseUrl: read("supabaseUrl", import.meta.env.VITE_SUPABASE_URL),
     supabaseAnonKey: read("supabaseAnonKey", import.meta.env.VITE_SUPABASE_ANON_KEY),
-    apiBaseUrl: read("apiBaseUrl", import.meta.env.VITE_API_BASE_URL),
+    apiBaseUrl: resolveApiBaseUrl(read("apiBaseUrl", import.meta.env.VITE_API_BASE_URL)),
   }
   if (!config.supabaseUrl || !config.supabaseAnonKey || !config.apiBaseUrl) {
     throw new ConfigError()

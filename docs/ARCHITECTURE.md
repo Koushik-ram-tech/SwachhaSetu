@@ -68,7 +68,7 @@ S3, CloudFront, and Route 53 are optional. Kubernetes is not used.
 
 Configuration is environment-driven. Frontend and API URLs come from environment variables, with a runtime `config.js` for the web container so a built image is not tied to one host. Health is `GET /health` on the API. Secrets stay out of images and out of the frontend bundle. Inference is a CPU path. Training is a separate job. Demonstration data on a hosted project is synthetic. Studio, the database port, and development accounts are not published.
 
-`frontend/Dockerfile`, `backend/Dockerfile`, and `compose.yaml` describe that packaging. They were not built or run for Stage 3, and no AWS resources were created.
+`frontend/Dockerfile`, `backend/Dockerfile`, and `compose.yaml` describe that packaging. Stage 8.1 documented a detection-disabled public profile and a single-EC2 compose host. Images were not pushed. No AWS resources were created. See `STAGE8_AWS_ARCHITECTURE.md`.
 
 ## Stage 3 local path
 
@@ -80,7 +80,19 @@ The supervisor route planner calls FastAPI. The solver runs inside the request t
 
 Citizen reports go through FastAPI. The browser does not write to Storage. Photographs are decoded, re-encoded as JPEG, and stored in the private `complaint-photographs` bucket using the service-role key on the API. Confirmed coordinates are columns on `complaints`, not EXIF. Membership of the Nominatim Ejipura box is `in_research_extent`. It is not an official Ward 148 assignment. A supervisor assigns `assigned_ward_id` at verification.
 
-Permitted statuses are `submitted`, `under_review`, `needs_clarification`, `verified`, `rejected`, and `cleanup_task_created`. Future scheduling states exist only as later-stage work. After verification, `POST /complaints/{id}/cleanup-task` inserts a `roadside_cleanup` collection task with provenance `citizen_verified_complaint`. That insert refreshes the scenario fingerprint. It does not dispatch a crew and it does not approve a plan. Duplicate-candidate rows exist for later review and are unused.
+Permitted statuses are `submitted`, `under_review`, `needs_clarification`, `verified`, `rejected`, `cleanup_task_created`, `linked`, and `resolved`. After verification, `POST /complaints/{id}/cleanup-task` inserts a `roadside_cleanup` collection task with provenance `citizen_verified_complaint`. That insert refreshes the scenario fingerprint. It does not dispatch a crew and it does not approve a plan. Duplicate-candidate rows are generated from geography, time, SHA-256, and optional dHash. A supervisor must confirm a relationship before operational demand is shared.
+
+## Stage 5.7 advisory vision
+
+Demonstration step 6 stores an `image_predictions` row after photograph storage. A Postgres-backed job, not Redis, runs Faster R-CNN ResNet-50 FPN on CPU when `DETECTION_ENABLED=true`. Failure writes `failed` or `unavailable` and leaves the complaint `submitted`. The detector does not verify the complaint. Supervisors see advisory SVG overlays on the existing verify page; uncertain boxes stay collapsed. Citizens see analysis status and advisory boxes only.
+
+## Stage 6 disruption recovery
+
+An authorized supervisor records a simulated breakdown or absence against an approved plan. The event is transactional: availability changes, the plan becomes `disrupted`, and completed work is preserved from an explicit declaration. Recovery reuses the Stage 3 planner. A revised proposal is not operational until approval. Workers and drivers see only `approved` assignments. Detection boxes never set recovery priority. Positions remain plan geometry, not GPS.
+
+## Stage 7 evidence and duplicates
+
+Duplicate review sits beside steps 6 and 7. Candidates are explainable measurements, not probabilities. Confirmation creates a `waste_incidents` row and `incident_complaint_links` without deleting citizen reports. Completion photographs use the same private bucket. Supervisor acceptance of `cleanup_evidence` may set linked complaints to `resolved`. Conflicting cleanup tasks are not merged; Stage 6 recovery remains the path for approved work.
 
 ## What Stage 0 did not build
 

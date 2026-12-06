@@ -1,0 +1,79 @@
+# Trusted HTTPS without a purchased domain.
+# Let's Encrypt will not issue for *.compute.amazonaws.com.
+# After the instance has a public IPv4, set PUBLIC_HOST to
+#   <a>-<b>-<c>-<d>.sslip.io
+# or the matching nip.io name, then open 80/443.
+# Fallback if sslip.io is rate-limited: a free DuckDNS hostname.
+# Caddy obtains and renews the certificate. HTTP redirects to HTTPS.
+
+{
+	email {$ACME_EMAIL}
+}
+
+{$PUBLIC_HOST} {
+	encode gzip
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+	}
+	@weights path *.pt *.pth *.onnx /weights* /models*
+	respond @weights 404
+	handle /health* {
+		reverse_proxy api:8000
+	}
+	handle /me* {
+		reverse_proxy api:8000
+	}
+	handle /authorization* {
+		reverse_proxy api:8000
+	}
+	handle /wards* {
+		reverse_proxy api:8000
+	}
+	handle /fleet* {
+		reverse_proxy api:8000
+	}
+	handle /tasks* {
+		reverse_proxy api:8000
+	}
+	handle /historical* {
+		reverse_proxy api:8000
+	}
+	handle /imports* {
+		reverse_proxy api:8000
+	}
+	handle /scenarios* {
+		reverse_proxy api:8000
+	}
+	handle /workforce* {
+		reverse_proxy api:8000
+	}
+	handle /vehicles* {
+		reverse_proxy api:8000
+	}
+	handle /collection-tasks* {
+		reverse_proxy api:8000
+	}
+	handle /facilities* {
+		reverse_proxy api:8000
+	}
+	handle /operations* {
+		reverse_proxy api:8000
+	}
+	handle /optimization* {
+		reverse_proxy api:8000
+	}
+	handle /complaints* {
+		reverse_proxy api:8000
+	}
+	handle /cleanup-tasks* {
+		reverse_proxy api:8000
+	}
+	handle /cleanup-evidence* {
+		reverse_proxy api:8000
+	}
+	handle {
+		reverse_proxy web:80
+	}
+}

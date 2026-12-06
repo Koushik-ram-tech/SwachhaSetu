@@ -10,7 +10,7 @@ A file is realistic for implementation only when this audit says the structured 
 | --- | --- | --- |
 | Yes, as a flagged text extract | Ejipura January 2017 microplan text | Use 20 extracted block sheets. Keep the ward summary beside them. Do not reconcile by inventing two blocks. Re-parse the binary PDF in Stage 2 if a direct download succeeds. |
 | Yes, as a local drive graph | OpenStreetMap via a BBBike extract | File `data/cache/stage3/ejipura.osm`, 16,639,745 bytes, SHA-256 `514a7fa00ed0b155e6394a86b4821d8307955e247bb212c9d86f8fa0b3717b7e`. Downloaded bounds south 12.932, west 77.613, north 12.958, east 77.642. ODbL. Not an official ward boundary. The earlier Overpass failure and the unused India extract remain historical. |
-| Yes, for the essential detector, later | TACO annotations and images whose individual licenses allow research use | Not downloaded in Stage 0. Training is Stage 5. |
+| Yes, for local academic detector training | Official TACO v1.0 (Zenodo 10.5281/zenodo.3587843, CC BY 4.0 compilation) plus GitHub annotations | Stage 5.3 trained locally. Photographs gitignored. Redistribution and public weights not authorized. |
 | No, not in Stage 1 | Ward 117 and Ward 147 microplans | Not retrieved. |
 | No | Ward manpower PDF and ward vehicle PDF listings | Manpower URL returned HTTP 403. Both OpenCity listings say they have no data file. |
 | No | Live GPS, attendance, complaint history, facility coordinates | Not found as public operational feeds. Simulate and label. |
@@ -279,7 +279,7 @@ BSWML's site was opened (`https://bswml.karnataka.gov.in/en`). It did not, in th
 20. Convert segmentation to boxes. Collapse rare classes. Hold out a test split that is written down before training.
 21. No Bengaluru validation images. No pile weight.
 22. Annotations may be cited under CC BY 4.0. Image redistribution follows each image license. A trained weight file is a derived artifact and stays out of Git until the image licenses used for training are listed.
-23. Metadata inspected. Images not inspected.
+23. Metadata inspected in Stage 0. Stage 5.2 cloned official `annotations.json` (SHA-256 `812c2e3f…`). Stage 5.3 downloaded the remaining official photographs (1,500 total, ~4.42 GiB) into gitignored `data/raw/taco/images/` under the research-use policy. See `STAGE5_DATASET_AUDIT.md` and `STAGE5_BASELINE_TRAINING.md`.
 24. None.
 25. None.
 

@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test"
 const password = "LocalDev-148"
 
 test("supervisor runs and approves a hand-checked plan", async ({ page }, testInfo) => {
+  // Mobile Pixel 5 previously reached this 60s budget. Do not hide that with retries.
   test.setTimeout(60_000)
   await page.goto("/sign-in")
   await page.getByLabel("Email").fill("supervisor@swachhasetu.local")
@@ -43,8 +44,14 @@ test("supervisor plans an operational scenario and cannot approve it after atten
   await expect(page.getByTestId("plan-freshness")).toContainText("matches the current scenario inputs")
   await page.screenshot({ path: `../docs/stage3-screenshots/${testInfo.project.name}-operational-plan.png`, fullPage: true })
   await page.getByRole("link", { name: "Workforce" }).click()
-  await page.getByRole("button", { name: "Mark Simulated pourakarmika 3 absent" }).click()
-  await expect(page.getByRole("button", { name: "Mark Simulated pourakarmika 3 present" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Workforce" })).toBeVisible()
+  const markAbsent = page.getByRole("button", { name: "Mark Simulated pourakarmika 3 absent" })
+  const markPresent = page.getByRole("button", { name: "Mark Simulated pourakarmika 3 present" })
+  await expect(markAbsent.or(markPresent)).toBeVisible()
+  if (await markAbsent.count()) {
+    await markAbsent.click()
+  }
+  await expect(markPresent).toBeVisible()
   await page.getByRole("link", { name: "Route planner" }).click()
   await expect(page.getByTestId("plan-freshness")).toContainText("stale", { timeout: 20_000 })
   await page.getByRole("button", { name: "Approve plan" }).click()

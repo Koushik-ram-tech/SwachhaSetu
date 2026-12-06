@@ -1,6 +1,6 @@
 # AI strategy
 
-One ground-level model is essential. Training and benchmarking wait for Stage 5. This document selects the task. It does not report an accuracy number.
+One ground-level model is essential. Stage 5.1 research is in `STAGE5_VISION_RESEARCH.md`, `STAGE5_DATASET_COMPARISON.md`, `STAGE5_MODEL_SELECTION.md`, and `STAGE5_EXPERIMENTAL_PLAN.md`. Stage 5.3 local TACO-1 val metrics are in `STAGE5_BASELINE_TRAINING.md`. This document selects the task. TACO val mAP is not Bengaluru accuracy.
 
 ## Selected task
 
@@ -30,11 +30,11 @@ Class policy at training time, after the official JSON is counted:
 
 Every prediction stores model version, input image id, class list, score, timestamp, and review status. A score is not described as a calibrated probability unless a calibration check is later reported. Uncertain and special-care cases go to the supervisor.
 
-CPU inference must work. MPS may be used when a tested PyTorch build on this Mac matches CPU results on a fixed image batch.
+CPU inference must work. MPS may be used when a tested PyTorch build on this Mac matches CPU results on a fixed image batch. Stage 5.7 runs CPU as the default FastAPI worker device; MPS is opt-in configuration only.
 
 ## Datasets
 
-TACO is the training source if each selected image license allows research use. Annotations are described by the project as CC BY 4.0. Images keep individual licenses. Stage 5 drops images with a missing or incompatible license and records how many were dropped.
+TACO is the training source for the local academic detector under the Stage 5.3 research-use policy (`STAGE5_BASELINE_TRAINING.md` §1). Annotations are described by the authors as CC BY 4.0. Per-image JSON licence strings are preserved and are not rewritten. Public redistribution of photographs and public weight deployment are not authorized.
 
 TACO does not supply clean negatives, large mixed piles, severity, or Indian street validation. A local validation set is required before any sentence about Bengaluru photographs:
 

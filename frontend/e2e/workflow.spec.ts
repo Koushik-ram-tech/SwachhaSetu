@@ -1,0 +1,74 @@
+import { expect, test, type Browser, type Page } from "@playwright/test"
+import path from "node:path"
+
+// The whole SwachhaSetu cycle through the real UI, one role at a time.
+const PASSWORD = "LocalDev-148"
+const BEFORE = path.join(import.meta.dirname, "fixtures/workflow-before.jpg")
+const AFTER = path.join(import.meta.dirname, "fixtures/workflow-after.jpg")
+const geo = { geolocation: { latitude: 12.9441, longitude: 77.6262 }, permissions: ["geolocation"] }
+
+async function signIn(browser: Browser, email: string): Promise<Page> {
+  const context = await browser.newContext(geo)
+  const page = await context.newPage()
+  await page.goto("/sign-in")
+  await page.getByLabel("Email").fill(email)
+  await page.getByLabel("Password", { exact: true }).fill(PASSWORD)
+  await page.getByRole("button", { name: "Sign in" }).click()
+  await page.waitForURL(/\/app\//)
+  return page
+}
+
+test("report, assign, clean, collect, approve, and see it cleaned", async ({ browser }) => {
+  test.setTimeout(120_000)
+
+  const citizen = await signIn(browser, "citizen@swachhasetu.local")
+  await citizen.goto("/app/citizen/report")
+  await citizen.setInputFiles('input[type="file"]', BEFORE)
+  await citizen.getByRole("button", { name: /Use my location/ }).click()
+  await expect(citizen.getByText("Got it.")).toBeVisible()
+  await citizen.getByRole("button", { name: /Plastic, paper, cloth/ }).click()
+  await citizen.getByRole("button", { name: /^Small/ }).click()
+  await citizen.getByRole("button", { name: "Send report" }).click()
+  const reference = (await citizen.getByTestId("complaint-reference").textContent())!.trim()
+
+  const supervisor = await signIn(browser, "supervisor@swachhasetu.local")
+  await supervisor.goto("/app/supervisor/reports")
+  await supervisor.getByPlaceholder("Search by reference").fill(reference)
+  await supervisor.getByRole("link", { name: new RegExp(reference) }).click()
+  await supervisor.getByRole("button", { name: "Accept and assign cleanup" }).click()
+  const dialog = supervisor.getByRole("dialog")
+  await expect(dialog.getByTestId("suggestion")).toBeVisible()
+  await dialog.getByRole("combobox", { name: /^Cleanup worker/ }).selectOption({ index: 1 })
+  await dialog.getByText("Needs a vehicle to take the waste away").click()
+  await dialog.getByRole("combobox", { name: /^Driver/ }).selectOption({ index: 1 })
+  await expect(dialog.getByRole("combobox", { name: /^Vehicle/ })).not.toHaveValue("")
+  await dialog.getByRole("button", { name: "Assign cleanup" }).click()
+  await supervisor.waitForURL(/\/jobs\//)
+
+  const worker = await signIn(browser, "worker@swachhasetu.local")
+  await worker.getByRole("link", { name: new RegExp(reference) }).first().click()
+  await worker.getByRole("button", { name: "I'm starting this cleanup" }).click()
+  await worker.getByRole("button", { name: /Finished: add after photo/ }).click()
+  await worker.setInputFiles('input[type="file"]', AFTER)
+  await worker.getByRole("button", { name: "Send for approval" }).click()
+  await expect(worker.getByText("Sent. Your supervisor will check")).toBeVisible()
+
+  const driver = await signIn(browser, "driver@swachhasetu.local")
+  const stop = driver.locator(".card", { hasText: reference })
+  await expect(driver.getByRole("link", { name: /Start route in Google Maps/ })).toHaveAttribute("href", /google\.com\/maps\/dir/)
+  await stop.getByRole("button", { name: /Collected/ }).click()
+  await expect(stop).toHaveCount(0)
+
+  await supervisor.reload()
+  await supervisor.getByRole("button", { name: "Approve" }).click()
+  await expect(supervisor.getByText(/Approved/).first()).toBeVisible()
+
+  await citizen.goto("/app/citizen/reports")
+  await citizen.getByRole("link", { name: new RegExp(reference) }).click()
+  await citizen.waitForURL(/\/app\/citizen\/reports\/.+/)
+  await expect(citizen.getByRole("heading", { name: reference })).toBeVisible()
+  await expect(citizen.getByText("Before and after")).toBeVisible()
+  await expect(citizen.getByText("The spot has been cleaned.", { exact: false })).toBeVisible()
+  await citizen.getByTestId("feedback-card").getByRole("button", { name: /Yes, it's clean/ }).click()
+  await expect(citizen.getByText("Thanks for confirming")).toBeVisible()
+})

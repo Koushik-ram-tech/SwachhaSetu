@@ -1,5 +1,5 @@
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import psycopg
 from fastapi import APIRouter, Depends, HTTPException
@@ -39,11 +39,12 @@ def register(current_user: Any) -> None:
                 _raise_db(exc)
 
     @router.post("/optimization/operational-demo", status_code=201)
-    def operational_demo(user=Depends(current_user)) -> dict[str, str]:
+    def operational_demo(user=Depends(current_user), fresh: bool = False) -> dict[str, str]:
         _require_manager(user)
+        code = "ops-sync-demo-2" if not fresh else f"ops-sync-{uuid4().hex[:8]}"
         with _db(user.id) as connection:
             try:
-                return ensure_sync_demo(connection, user.id)
+                return ensure_sync_demo(connection, user.id, code)
             except psycopg.Error as exc:
                 _raise_db(exc)
 
@@ -106,6 +107,7 @@ def register(current_user: Any) -> None:
             plan = connection.execute(
                 """
                 select plan.id as plan_id, plan.status, plan.input_hash, plan.scenario_id,
+                       plan.parent_plan_id, plan.disruption_ids, plan.preserved_completed,
                        run.method, run.solver_status, run.validator_outcome, run.metrics, run.notes,
                        network.kind as network_kind, network.node_count, network.edge_count,
                        network.checksum, network.extent, network.attribution, network.notes as network_notes
@@ -118,14 +120,17 @@ def register(current_user: Any) -> None:
             ).fetchone()
             if not plan:
                 raise HTTPException(status_code=404, detail="Plan not found")
+            field = {"worker", "driver"} & set(user.roles) and not {"supervisor", "administrator"} & set(user.roles)
+            if field and plan["status"] != "approved":
+                raise HTTPException(status_code=403, detail="Draft recovery plans are not visible")
             assignments = connection.execute(
-                "select worker_id, task_id, start_min, end_min, kind from public.plan_assignments where plan_id = %s order by start_min",
+                "select worker_id, task_id, start_min, end_min, kind, frozen from public.plan_assignments where plan_id = %s order by start_min",
                 (str(plan_id),),
             ).fetchall()
             stops = connection.execute(
                 """
                 select vehicle_id, sequence, node_id, task_id, kind, arrive_min, depart_min,
-                       load_after_kg, stream, latitude, longitude
+                       load_after_kg, stream, latitude, longitude, frozen
                 from public.plan_stops where plan_id = %s order by vehicle_id, sequence
                 """,
                 (str(plan_id),),
@@ -223,6 +228,12 @@ def _raise_db(exc: psycopg.Error) -> None:
         raise HTTPException(status_code=409, detail="This plan is stale because scenario inputs changed") from exc
     if "invalid_plan" in text:
         raise HTTPException(status_code=422, detail="Only a validated feasible plan can be approved") from exc
+    if "plan_not_active" in text:
+        raise HTTPException(status_code=422, detail="Disruptions can only be recorded against an approved or disrupted plan") from exc
+    if "missing_resource" in text:
+        raise HTTPException(status_code=404, detail="That simulated resource is not in this scenario") from exc
+    if "invalid_disruption" in text or "invalid_idempotency" in text:
+        raise HTTPException(status_code=422, detail="The disruption could not be recorded") from exc
     if "forbidden" in text or "row-level security" in text:
         raise HTTPException(status_code=403, detail="This role cannot use that action") from exc
     if "missing_plan" in text:

@@ -1,9 +1,11 @@
 .env
 .env.*
 !.env.example
+!backend/.env.hosted.example
 data/raw/
 data/cache/
 models/
+ml/.venv/
 *.pt
 *.pth
 *.onnx
@@ -21,3 +23,6 @@ blob-report/
 
 # Local design references
 /design-references/
+docs/stage5-screenshots/
+docs/stage6-screenshots/
+docs/stage7-screenshots/

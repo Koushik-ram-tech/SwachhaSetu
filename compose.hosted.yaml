@@ -1,0 +1,80 @@
+# Configuration 3 packaging. Do not apply until provisioning is authorized.
+# API port 8000 stays on the compose network. Only Caddy publishes 80/443.
+services:
+  api:
+    image: swachhasetu-api-inference:arm64
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.inference
+    env_file:
+      - ./backend/.env.hosted
+    environment:
+      DETECTION_ENABLED: "true"
+      DETECTION_DEVICE: cpu
+      DETECTION_CHECKPOINT: /weights/inference_only.pt
+      COMPLAINT_DAILY_LIMIT: "20"
+    volumes:
+      - type: bind
+        source: ${WEIGHTS_FILE:-./data/cache/stage5/runs/baseline_resnet50/inference_only.pt}
+        target: /weights/inference_only.pt
+        read_only: true
+    expose:
+      - "8000"
+    mem_limit: 1100m
+    cpus: 1.5
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health')",
+        ]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+  web:
+    image: swachhasetu-web:arm64
+    build:
+      context: ./frontend
+    environment:
+      SUPABASE_URL: ${SUPABASE_URL:?set SUPABASE_URL}
+      SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:?set SUPABASE_ANON_KEY}
+      API_BASE_URL: ${API_BASE_URL:?set API_BASE_URL}
+    volumes:
+      - ./frontend/docker-entrypoint.sh:/docker-entrypoint.sh:ro
+    expose:
+      - "80"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    restart: unless-stopped
+  caddy:
+    image: caddy:2.10-alpine
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:-localhost}
+      ACME_EMAIL: ${ACME_EMAIL:-unused@localhost}
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    depends_on:
+      - api
+      - web
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
+  caddy_config:

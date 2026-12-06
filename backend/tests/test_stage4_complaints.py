@@ -1,5 +1,4 @@
 import io
-from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
 import httpx
@@ -9,7 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.main import app
 from app.settings import get_settings
-from tests.test_authorization import EJIPURA, rest, sign_in
+from tests.test_authorization import rest, sign_in
 
 client = TestClient(app)
 PASSWORD = "LocalDev-148"
@@ -58,7 +57,7 @@ def test_citizen_creates_and_lists_own_complaint() -> None:
     assert created.status_code == 200, created.text
     body = created.json()
     assert body["status"] == "submitted"
-    assert body["in_research_extent"] is True
+    assert body["status_title"] == "Received"
     assert "supervisor_notes" not in body
     assert body["reference"].startswith("SS-")
     again = submit("citizen@swachhasetu.local", key=key)
@@ -91,95 +90,11 @@ def test_isolation_and_cross_ward_denial() -> None:
     assert driver.status_code in {403, 404}
     anon = client.get("/complaints")
     assert anon.status_code == 401
-    photo = client.get(f"/complaints/{complaint_id}/photograph", headers=auth("supervisor.b@swachhasetu.local"))
+    photo = client.get(f"/complaints/{complaint_id}/photograph", headers=auth("citizen.b@swachhasetu.local"))
     assert photo.status_code in {403, 404}
-    foreign = client.get(f"/complaints/{complaint_id}", headers=auth("supervisor.b@swachhasetu.local"))
-    assert foreign.status_code in {403, 404}
-
-
-def test_supervisor_verifies_creates_task_and_blocks_duplicates() -> None:
-    created = submit("citizen@swachhasetu.local")
-    assert created.status_code == 200, created.text
-    complaint_id = created.json()["id"]
-    supervisor = auth("supervisor@swachhasetu.local")
-    review = client.post(f"/complaints/{complaint_id}/review", headers=supervisor)
-    assert review.status_code == 200
-    assert review.json()["status"] == "under_review"
-    illegal = client.post(f"/complaints/{complaint_id}/cleanup-task", headers=supervisor, json={"scenario_id": str(uuid4())})
-    assert illegal.status_code == 409
-    verify = client.post(
-        f"/complaints/{complaint_id}/verify",
-        headers=supervisor,
-        json={
-            "assigned_ward_id": EJIPURA,
-            "waste_stream": "dry",
-            "quantity_category": "small",
-            "urgency": "normal",
-            "severity": "minor",
-            "duration_minutes": 25,
-            "team_size": 2,
-            "vehicle_category": "auto_tipper",
-            "requires_synchronized_arrival": True,
-            "hazard_review_confirmed": False,
-            "citizen_visible_note": "Confirmed as a dry-waste pile for later planning.",
-        },
-    )
-    assert verify.status_code == 200, verify.text
-    assert verify.json()["status"] == "verified"
-    citizen = client.get(f"/complaints/{complaint_id}", headers=auth("citizen@swachhasetu.local"))
-    assert citizen.json()["status"] == "verified"
-    assert "supervisor_notes" not in citizen.json()
-    scenarios = client.get("/scenarios", headers=supervisor)
-    assert scenarios.status_code == 200
-    rows = scenarios.json()
-    scenario_id = rows[0]["id"] if rows else None
-    if not scenario_id:
-        made = client.post(
-            "/scenarios",
-            headers=supervisor,
-            json={"ward_id": EJIPURA, "code": f"c4-{uuid4().hex[:8]}", "scenario_date": "2026-12-08", "random_seed": 148},
-        )
-        assert made.status_code in {200, 201}, made.text
-        scenario_id = made.json()["id"]
-        client.post(f"/scenarios/{scenario_id}/generate", headers=supervisor)
-    first = client.post(f"/complaints/{complaint_id}/cleanup-task", headers=supervisor, json={"scenario_id": scenario_id})
-    assert first.status_code == 200, first.text
-    assert first.json()["status"] == "cleanup_task_created"
-    second = client.post(f"/complaints/{complaint_id}/cleanup-task", headers=supervisor, json={"scenario_id": scenario_id})
-    assert second.status_code == 200
-    assert second.json().get("duplicate_task_prevented") is True
-    assert second.json()["cleanup_task_id"] == first.json()["cleanup_task_id"]
-
-
-def test_hazardous_waste_requires_review_and_invalid_transition() -> None:
-    created = submit("citizen@swachhasetu.local")
-    complaint_id = created.json()["id"]
-    supervisor = auth("supervisor@swachhasetu.local")
-    blocked = client.post(
-        f"/complaints/{complaint_id}/verify",
-        headers=supervisor,
-        json={
-            "assigned_ward_id": EJIPURA,
-            "waste_stream": "special_care",
-            "quantity_category": "unknown",
-            "urgency": "high",
-            "severity": "severe",
-            "duration_minutes": 40,
-            "team_size": 2,
-            "hazard_review_confirmed": False,
-        },
-    )
-    assert blocked.status_code == 422
-    rejected = client.post(f"/complaints/{complaint_id}/reject", headers=supervisor, json={"reason": "Not a waste pile."})
-    assert rejected.status_code == 200
-    again = client.post(f"/complaints/{complaint_id}/review", headers=supervisor)
-    assert again.status_code == 409
-    citizen_reject = client.post(
-        f"/complaints/{complaint_id}/reject",
-        headers=auth("citizen@swachhasetu.local"),
-        json={"reason": "self"},
-    )
-    assert citizen_reject.status_code == 403
+    # Supervisors cover the whole city (D39).
+    city = client.get(f"/complaints/{complaint_id}", headers=auth("supervisor.b@swachhasetu.local"))
+    assert city.status_code == 200
 
 
 def test_direct_rest_and_storage_are_denied() -> None:
@@ -214,13 +129,12 @@ def test_direct_rest_and_storage_are_denied() -> None:
     assert anon.status_code >= 400
 
 
-def test_outside_extent_is_labelled_not_auto_assigned() -> None:
-    created = submit("citizen@swachhasetu.local", lat=OUTSIDE[0], lng=OUTSIDE[1])
-    assert created.status_code == 200, created.text
-    body = created.json()
-    assert body["in_research_extent"] is False
-    assert body["location_verification"] == "outside_study_area"
-    assert body["assigned_ward_id"] is None
+def test_reports_outside_bengaluru_are_refused() -> None:
+    inside = submit("citizen@swachhasetu.local", lat=OUTSIDE[0], lng=OUTSIDE[1])
+    assert inside.status_code == 200, inside.text
+    mumbai = submit("citizen@swachhasetu.local", lat=19.07, lng=72.87)
+    assert mumbai.status_code == 422
+    assert "outside Bengaluru" in mumbai.json()["detail"]
 
 
 def test_audit_and_history_cannot_be_forged() -> None:
@@ -282,42 +196,3 @@ def test_daily_limit_is_enforced(monkeypatch: pytest.MonkeyPatch) -> None:
     assert "limit" in second.json()["detail"].lower()
 
 
-def test_concurrent_cleanup_task_creates_one_row() -> None:
-    created = submit("citizen@swachhasetu.local")
-    complaint_id = created.json()["id"]
-    supervisor = auth("supervisor@swachhasetu.local")
-    verify = client.post(
-        f"/complaints/{complaint_id}/verify",
-        headers=supervisor,
-        json={
-            "assigned_ward_id": EJIPURA,
-            "waste_stream": "dry",
-            "quantity_category": "small",
-            "urgency": "normal",
-            "severity": "minor",
-            "duration_minutes": 25,
-            "team_size": 2,
-            "vehicle_category": "auto_tipper",
-            "requires_synchronized_arrival": True,
-            "hazard_review_confirmed": False,
-        },
-    )
-    assert verify.status_code == 200, verify.text
-    scenarios = client.get("/scenarios", headers=supervisor).json()
-    scenario_id = scenarios[0]["id"]
-    def create() -> int:
-        response = client.post(
-            f"/complaints/{complaint_id}/cleanup-task",
-            headers=supervisor,
-            json={"scenario_id": scenario_id},
-        )
-        return response.status_code
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        codes = list(pool.map(lambda _: create(), range(2)))
-    assert codes.count(200) == 2 or (200 in codes and 409 in codes)
-    body = client.get(f"/complaints/{complaint_id}", headers=supervisor).json()
-    assert body["status"] == "cleanup_task_created"
-    assert body["cleanup_task_id"]
-    listed = client.get("/complaints", headers=supervisor).json()
-    matches = [row for row in listed if row["id"] == complaint_id]
-    assert len(matches) == 1

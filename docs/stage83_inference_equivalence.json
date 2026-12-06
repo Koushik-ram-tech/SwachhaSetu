@@ -1,0 +1,12 @@
+{
+  "fixture": "synthetic_640x480_jpeg_not_taco_test",
+  "source_checkpoint_sha256": "89b5bc450462b90d0b26fe975c184c8f22eeeceacf14c3ae9eaae4c4f91b4f83",
+  "inference_artifact_sha256": "e866b79b97750d1e149ac844c8c14f75c693446d55098a741f11fee7b55d0731",
+  "source_reported_sha256": "89b5bc450462b90d0b26fe975c184c8f22eeeceacf14c3ae9eaae4c4f91b4f83",
+  "inference_reported_sha256": "89b5bc450462b90d0b26fe975c184c8f22eeeceacf14c3ae9eaae4c4f91b4f83",
+  "original_box_count": 34,
+  "inference_box_count": 34,
+  "boxes_equal": true,
+  "original_ms": 579,
+  "inference_ms": 534
+}

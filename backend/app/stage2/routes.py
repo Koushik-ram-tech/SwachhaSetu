@@ -125,27 +125,60 @@ def register(current_user: Any) -> None:
         return result
 
     @router.get("/scenarios")
-    def list_scenarios(user=Depends(current_user), ward_id: UUID | None = None) -> list[dict[str, Any]]:
+    def list_scenarios(
+        user=Depends(current_user),
+        ward_id: UUID | None = None,
+        for_picker: bool = Query(False),
+        include_id: UUID | None = None,
+    ) -> list[dict[str, Any]]:
         _require_viewer(user)
+        clauses: list[str] = []
+        params: list[Any] = []
+        if ward_id is not None:
+            clauses.append("ward_id = %s")
+            params.append(str(ward_id))
+        if for_picker:
+            clauses.append("not starts_with(code, 'ops-recovery-')")
+        where = f" where {' and '.join(clauses)}" if clauses else ""
+        order = (
+            """
+            order by
+              case
+                when code = 'hand-checked-1' then 0
+                when starts_with(code, 'ops-') then 1
+                else 2
+              end,
+              scenario_date desc,
+              code desc
+            """
+            if for_picker
+            else " order by scenario_date, code"
+        )
+        limit = " limit 40" if for_picker else ""
+        select_sql = """
+                select id, ward_id, code, scenario_date, time_zone, random_seed, status, provenance
+                from public.scenarios
+        """
         with _db(user.id) as connection:
-            if ward_id is None:
-                rows = connection.execute(
-                    """
-                    select id, ward_id, code, scenario_date, time_zone, random_seed, status, provenance
-                    from public.scenarios
-                    order by scenario_date, code
-                    """
+            rows = list(
+                connection.execute(
+                    f"{select_sql} {where} {order} {limit}",
+                    params,
                 ).fetchall()
-            else:
-                rows = connection.execute(
-                    """
-                    select id, ward_id, code, scenario_date, time_zone, random_seed, status, provenance
-                    from public.scenarios
-                    where ward_id = %s
-                    order by scenario_date, code
-                    """,
-                    (str(ward_id),),
-                ).fetchall()
+            )
+            if for_picker and include_id is not None:
+                listed = {str(row["id"]) for row in rows}
+                if str(include_id) not in listed:
+                    extra_params: list[Any] = [str(include_id)]
+                    extra_where = "where id = %s"
+                    if ward_id is not None:
+                        extra_where += " and ward_id = %s"
+                        extra_params.append(str(ward_id))
+                    extra = connection.execute(
+                        f"{select_sql} {extra_where}",
+                        extra_params,
+                    ).fetchall()
+                    rows = list(extra) + rows
         return _rows(rows)
 
     @router.post("/scenarios", status_code=201)

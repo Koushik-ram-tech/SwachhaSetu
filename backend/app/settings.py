@@ -20,6 +20,17 @@ class Settings(BaseSettings):
     cors_origins: str
     database_url: str = ""
     complaint_daily_limit: int = 20
+    detection_enabled: bool = False
+    detection_checkpoint: str = ""
+    detection_device: str = "cpu"
+    detection_timeout_seconds: int = 90
+    detection_max_attempts: int = 3
+    detection_poll_seconds: float = 0.4
+    detection_worker_id: str = "local-fastapi"
+    detection_allowed_emails: str = ""
+    duplicate_distance_m: float = 75.0
+    duplicate_time_hours: float = 48.0
+    duplicate_hamming_max: int = 8
 
     @property
     def issuer(self) -> str:
@@ -28,6 +39,10 @@ class Settings(BaseSettings):
     @property
     def cors_origin_list(self) -> list[str]:
         return [item.strip() for item in self.cors_origins.split(",") if item.strip()]
+
+    @property
+    def detection_email_allowlist(self) -> list[str]:
+        return [item.strip().lower() for item in self.detection_allowed_emails.split(",") if item.strip()]
 
 
 @lru_cache

@@ -1,0 +1,73 @@
+# Loopback-only HTTP for SSH port forwarding. Do not publish this on 0.0.0.0:80.
+# Public HTTPS uses deploy/Caddyfile and 3-26-237-95.sslip.io after approval.
+
+{
+	auto_https off
+}
+
+:80 {
+	encode gzip
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy same-origin
+	}
+	@weights path *.pt *.pth *.onnx /weights* /models*
+	respond @weights 404
+	handle /health* {
+		reverse_proxy api:8000
+	}
+	handle /me* {
+		reverse_proxy api:8000
+	}
+	handle /authorization* {
+		reverse_proxy api:8000
+	}
+	handle /wards* {
+		reverse_proxy api:8000
+	}
+	handle /fleet* {
+		reverse_proxy api:8000
+	}
+	handle /tasks* {
+		reverse_proxy api:8000
+	}
+	handle /historical* {
+		reverse_proxy api:8000
+	}
+	handle /imports* {
+		reverse_proxy api:8000
+	}
+	handle /scenarios* {
+		reverse_proxy api:8000
+	}
+	handle /workforce* {
+		reverse_proxy api:8000
+	}
+	handle /vehicles* {
+		reverse_proxy api:8000
+	}
+	handle /collection-tasks* {
+		reverse_proxy api:8000
+	}
+	handle /facilities* {
+		reverse_proxy api:8000
+	}
+	handle /operations* {
+		reverse_proxy api:8000
+	}
+	handle /optimization* {
+		reverse_proxy api:8000
+	}
+	handle /complaints* {
+		reverse_proxy api:8000
+	}
+	handle /cleanup-tasks* {
+		reverse_proxy api:8000
+	}
+	handle /cleanup-evidence* {
+		reverse_proxy api:8000
+	}
+	handle {
+		reverse_proxy web:80
+	}
+}
