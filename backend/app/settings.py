@@ -35,7 +35,9 @@ class Settings(BaseSettings):
     openrouter_api_key: str = ""
     openrouter_model: str = "google/gemma-4-31b-it:free"
     openrouter_timeout_seconds: float = 40.0
-    agent_max_tokens: int = 900
+    agent_max_tokens: int = 1600
+    # Local demonstrations only: a fixed time of day such as "09:30". Ignored unless Supabase is on localhost.
+    demo_clock: str = ""
 
     @property
     def issuer(self) -> str:

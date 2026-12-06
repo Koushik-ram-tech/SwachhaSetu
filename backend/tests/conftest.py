@@ -6,6 +6,8 @@ os.environ.setdefault("SUPABASE_JWT_SECRET", "unit-test-secret-not-for-productio
 os.environ.setdefault("JWT_AUDIENCE", "authenticated")
 os.environ.setdefault("CORS_ORIGINS", "http://127.0.0.1:5173")
 os.environ.setdefault("COMPLAINT_DAILY_LIMIT", "1000")
+# The labelled local demonstration clock (D46) keeps shared-window tests independent of the hour they run.
+os.environ.setdefault("DEMO_CLOCK", "10:00")
 
 # These modules test the retired simulation, optimizer, and Stage 6-8 recovery
 # endpoints. The application no longer mounts those routes (decision D39). The

@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router-dom"
 import { patch, post } from "../../lib/api.ts"
 import { day, when } from "../../lib/format.ts"
 import { directionsUrl } from "../../lib/maps.ts"
+import { streamLabel } from "../../lib/ops.ts"
 import type { Job } from "../../lib/types.ts"
 import { useApi } from "../../lib/useApi.ts"
 import { MapView } from "../../ui/MapView.tsx"
@@ -21,6 +22,19 @@ export function SupervisorJobDetail() {
   if (job.error || !job.data) return <ErrorNote message={job.error ?? "Not found."} onRetry={job.reload} />
   const item = job.data
   const closed = item.status === "completed" || item.status === "cancelled"
+
+  async function verify(accept: boolean) {
+    setBusy(true)
+    setError(null)
+    try {
+      await post(`/jobs/${item.id}/unload/verify`, { accept })
+      job.reload()
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Could not save.")
+    } finally {
+      setBusy(false)
+    }
+  }
 
   async function approve() {
     setBusy(true)
@@ -54,9 +68,17 @@ export function SupervisorJobDetail() {
               {item.vehicle && item.pickup_status === "collected" && !item.unloaded ? (
                 <Notice tone="warn">The driver still has to record where this waste was unloaded.</Notice>
               ) : null}
+              {item.unloading?.verification === "pending" ? (
+                <Notice tone="warn">The unloading place was written by hand. Verify it below before approving.</Notice>
+              ) : null}
               {error ? <ErrorNote message={error} /> : null}
               <div className="grid grid-cols-2 gap-2">
-                <button type="button" className="btn btn-good btn-big" onClick={() => void approve()} disabled={busy || item.pickup_status === "pending" || Boolean(item.vehicle && !item.unloaded)}>
+                <button
+                  type="button"
+                  className="btn btn-good btn-big"
+                  onClick={() => void approve()}
+                  disabled={busy || !item.has_after_photo || item.pickup_status === "pending" || Boolean(item.vehicle && (!item.unloaded || item.unloading?.verification !== "verified"))}
+                >
                   {busy ? "Approving…" : "Approve"}
                 </button>
                 <button type="button" className="btn btn-outline btn-big" onClick={() => setDialog("sendback")}>
@@ -120,8 +142,46 @@ export function SupervisorJobDetail() {
                 <>
                   <dt className="text-muted">Driver</dt>
                   <dd className="font-semibold">{item.driver.name}</dd>
+                  <dt className="text-muted">Helper</dt>
+                  <dd className="font-semibold">{item.helper?.name ?? "None"}</dd>
+                  <dt className="text-muted">Window</dt>
+                  <dd className="font-semibold">
+                    {item.window ? `${item.window}, ${day(item.scheduled_for)}` : "—"}
+                    {item.status === "assigned" || item.status === "in_progress"
+                      ? ` · worker ${item.worker_ready ? "ready" : "not confirmed"}, driver ${item.driver_ready ? "ready" : "not confirmed"}`
+                      : ""}
+                  </dd>
                   <dt className="text-muted">Pickup</dt>
                   <dd className="font-semibold">{item.pickup_status === "collected" ? `Collected ${when(item.collected_at)}` : "Not yet"}</dd>
+                  <dt className="text-muted">Unloading</dt>
+                  <dd className="grid gap-1" data-testid="unloading">
+                    {item.unloading ? (
+                      <>
+                        <span className="font-semibold">
+                          {item.unloading.facility ?? `Hand-written: “${item.unloading.note}”`} · {when(item.unloading.at)}
+                        </span>
+                        <span className="text-muted">
+                          {item.unloading.driver ?? "Driver"} · {item.unloading.stream ? streamLabel(item.unloading.stream) : streamLabel(item.waste_stream)} waste
+                          {item.unloading.facility && item.unloading.note ? ` · “${item.unloading.note}”` : ""}
+                        </span>
+                        <Badge tone={item.unloading.verification === "verified" ? "good" : item.unloading.verification === "pending" ? "warn" : "bad"}>
+                          {item.unloading.verification === "verified" ? "Verified" : item.unloading.verification === "pending" ? "Needs your check" : "Rejected"}
+                        </Badge>
+                        {item.unloading.verification === "pending" ? (
+                          <span className="flex gap-2">
+                            <button type="button" className="btn btn-good !py-1" disabled={busy} onClick={() => void verify(true)}>
+                              Verify place
+                            </button>
+                            <button type="button" className="btn btn-outline !py-1" disabled={busy} onClick={() => void verify(false)}>
+                              Reject
+                            </button>
+                          </span>
+                        ) : null}
+                      </>
+                    ) : (
+                      "Not recorded yet"
+                    )}
+                  </dd>
                 </>
               ) : null}
               {item.instructions ? (
@@ -179,6 +239,8 @@ function ReassignDialog({ job, onClose, onDone }: { job: Job; onClose: () => voi
     needsVehicle: Boolean(job.vehicle),
     driverId: vehicleOk ? (job.driver?.id ?? "") : "",
     vehicleId: vehicleOk ? (job.vehicle?.id ?? "") : "",
+    helperId: "",
+    windowStart: "",
   })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -190,7 +252,13 @@ function ReassignDialog({ job, onClose, onDone }: { job: Job; onClose: () => voi
     setError(null)
     try {
       const body = assignment.needsVehicle
-        ? { worker_id: assignment.workerId, driver_id: assignment.driverId, vehicle_id: assignment.vehicleId }
+        ? {
+            worker_id: assignment.workerId,
+            driver_id: assignment.driverId,
+            vehicle_id: assignment.vehicleId,
+            helper_id: assignment.helperId || null,
+            window_start: assignment.windowStart || null,
+          }
         : { worker_id: assignment.workerId, clear_vehicle: true }
       onDone(await patch<Job>(`/jobs/${job.id}`, body))
     } catch (caught) {

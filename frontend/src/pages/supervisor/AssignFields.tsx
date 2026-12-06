@@ -3,12 +3,21 @@ import type { StaffMember, Vehicle } from "../../lib/types.ts"
 import { useApi } from "../../lib/useApi.ts"
 import { Field, Notice } from "../../ui/ui.tsx"
 
-export type Assignment = { workerId: string; needsVehicle: boolean; driverId: string; vehicleId: string }
+export type Assignment = { workerId: string; needsVehicle: boolean; driverId: string; vehicleId: string; helperId?: string; windowStart?: string }
+
+const UNAVAILABLE = new Set(["absent", "ended", "off_duty", "late"])
+
+function personLabel(person: StaffMember, extra = ""): string {
+  if (!person.on_duty) return `${person.display_name} · off duty`
+  const state = person.attendance && person.attendance !== "not_checked_in" ? ` · ${person.attendance_label}` : ""
+  return `${person.display_name}${state}${extra}`
+}
 
 export function AssignFields({ value, onChange }: { value: Assignment; onChange: (value: Assignment) => void }) {
   const staff = useApi<StaffMember[]>("/staff")
   const vehicles = useApi<Vehicle[]>("/vehicles")
   const workers = (staff.data ?? []).filter((person) => person.role === "worker")
+  const helpers = workers.filter((person) => person.designation === "collection_helper" || person.id === value.helperId)
   const drivers = (staff.data ?? []).filter((person) => person.role === "driver")
   const usable = (vehicles.data ?? []).filter((vehicle) => vehicle.status === "available")
 
@@ -28,9 +37,8 @@ export function AssignFields({ value, onChange }: { value: Assignment; onChange:
         <select className="input" value={value.workerId} onChange={(event) => onChange({ ...value, workerId: event.target.value })}>
           <option value="">Choose a worker</option>
           {workers.map((person) => (
-            <option key={person.id} value={person.id} disabled={!person.on_duty}>
-              {person.display_name}
-              {person.on_duty ? ` · ${person.open_jobs} open job${person.open_jobs === 1 ? "" : "s"}` : " · off duty"}
+            <option key={person.id} value={person.id} disabled={!person.on_duty || UNAVAILABLE.has(person.attendance ?? "")}>
+              {personLabel(person, ` · ${person.open_jobs} open job${person.open_jobs === 1 ? "" : "s"}`)}
             </option>
           ))}
         </select>
@@ -41,11 +49,11 @@ export function AssignFields({ value, onChange }: { value: Assignment; onChange:
           type="checkbox"
           className="h-5 w-5"
           checked={value.needsVehicle}
-          onChange={(event) => onChange({ ...value, needsVehicle: event.target.checked, driverId: "", vehicleId: "" })}
+          onChange={(event) => onChange({ ...value, needsVehicle: event.target.checked, driverId: "", vehicleId: "", helperId: "", windowStart: "" })}
         />
         <span>
           <span className="block font-bold">Needs a vehicle to take the waste away</span>
-          <span className="text-sm text-muted">For large piles a driver collects after the cleanup.</span>
+          <span className="text-sm text-muted">The driver and helper load the waste with the worker in one booked time window.</span>
         </span>
       </label>
 
@@ -55,9 +63,8 @@ export function AssignFields({ value, onChange }: { value: Assignment; onChange:
             <select className="input" value={value.driverId} onChange={(event) => onChange({ ...value, driverId: event.target.value, vehicleId: "" })}>
               <option value="">Choose a driver</option>
               {drivers.map((person) => (
-                <option key={person.id} value={person.id} disabled={!person.on_duty}>
-                  {person.display_name}
-                  {person.on_duty ? "" : " · off duty"}
+                <option key={person.id} value={person.id} disabled={!person.on_duty || UNAVAILABLE.has(person.attendance ?? "")}>
+                  {personLabel(person)}
                 </option>
               ))}
             </select>
@@ -71,6 +78,19 @@ export function AssignFields({ value, onChange }: { value: Assignment; onChange:
                 </option>
               ))}
             </select>
+          </Field>
+          <Field label="Helper" hint="Leave as is to use the vehicle's own helper. Every choice is checked again when you save.">
+            <select className="input" value={value.helperId ?? ""} onChange={(event) => onChange({ ...value, helperId: event.target.value })}>
+              <option value="">The vehicle's own helper</option>
+              {helpers.map((person) => (
+                <option key={person.id} value={person.id} disabled={!person.on_duty || UNAVAILABLE.has(person.attendance ?? "")}>
+                  {personLabel(person)}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Shared start time" hint="Optional. Empty books the earliest time when all of them are free (90 minutes).">
+            <input className="input" type="time" min="06:00" max="16:30" value={value.windowStart ?? ""} onChange={(event) => onChange({ ...value, windowStart: event.target.value })} />
           </Field>
           {drivers.length === 0 || usable.length === 0 ? (
             <div className="sm:col-span-2">

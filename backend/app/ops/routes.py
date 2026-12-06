@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from app.deps import AuthenticatedUser, current_user, require_admin, require_manager
+from app.ops import eligibility as elig
 from app.workflow.routes import _as, _iso, _privileged, _today
 
 router = APIRouter()
@@ -77,11 +78,14 @@ def ensure_runs(connection, day=None) -> None:
     day = day or _today()
     connection.execute(
         """
-        insert into public.duty_runs (duty_id, service_date, assignee_id, original_assignee_id, vehicle_id)
+        insert into public.duty_runs (duty_id, service_date, assignee_id, original_assignee_id, vehicle_id, helper_id)
         select duty.id, %s,
           case when duty.kind = 'sweeping' then coalesce(duty.worker_id, duty.driver_id) else coalesce(duty.driver_id, duty.worker_id) end,
           case when duty.kind = 'sweeping' then coalesce(duty.worker_id, duty.driver_id) else coalesce(duty.driver_id, duty.worker_id) end,
-          duty.vehicle_id
+          duty.vehicle_id,
+          case when duty.kind = 'sweeping' then null
+            else coalesce((select vehicle.helper_id from public.fleet_vehicles as vehicle where vehicle.id = duty.vehicle_id),
+                          case when duty.driver_id is not null then duty.worker_id end) end
         from public.routine_duties as duty
         where duty.active and position(%s in duty.days) > 0
         on conflict (duty_id, service_date) do nothing
@@ -138,15 +142,22 @@ class LocationBody(BaseModel):
 
 
 class MusterIn(BaseModel):
-    ppe_confirmed: bool = False
+    ppe_confirmed: bool
     helper_present: bool | None = None
     vehicle_ready: bool | None = None
     latitude: float | None = None
     longitude: float | None = None
 
 
+class SafetyBody(BaseModel):
+    ppe_confirmed: bool | None = None
+    helper_present: bool | None = None
+    vehicle_ready: bool | None = None
+
+
 class UnloadBody(BaseModel):
     facility_id: UUID | None = None
+    stream: Literal["wet", "dry", "sanitary", "special_care", "construction_demolition", "mixed"] | None = None
     note: str | None = Field(default=None, max_length=300)
     weight_kg: float | None = Field(default=None, ge=0, le=100000)
 
@@ -209,6 +220,12 @@ class NoteBody(BaseModel):
 
 class ReassignBody(BaseModel):
     assignee_id: UUID
+    helper_id: UUID | None = None
+
+
+class VerifyBody(BaseModel):
+    accept: bool
+    note: str | None = Field(default=None, max_length=300)
 
 
 METRIC_LABELS = {
@@ -863,41 +880,91 @@ def _safety(designation: str | None, streams: list[str]) -> list[str]:
     return lines
 
 
-@router.get("/muster/today")
-def muster_today(user: AuthenticatedUser = Depends(current_user)) -> dict[str, Any]:
-    if not user.has("worker", "driver", "supervisor", "administrator"):
-        raise HTTPException(status_code=403, detail="This account has no muster.")
-    with _privileged() as connection:
-        row = connection.execute(
-            "select * from public.musters where user_id = %s and service_date = %s",
-            (user.id, _today()),
-        ).fetchone()
-        detail = connection.execute(
-            "select designation from public.staff_details where user_id = %s", (user.id,)
-        ).fetchone()
-        streams = _open_streams(connection, user.id)
-        vehicle = _vehicle_for_driver(connection, user.id) if "driver" in user.roles else None
-    designation = detail["designation"] if detail else None
+def _vehicle_out(connection, vehicle: dict[str, Any] | None) -> dict[str, Any] | None:
+    if not vehicle:
+        return None
+    helper = connection.execute(
+        "select display_name from public.profiles where id = %s", (str(vehicle["helper_id"]),)
+    ).fetchone() if vehicle.get("helper_id") else None
     return {
-        "vehicle": (
-            {"id": str(vehicle["id"]), "registration": vehicle["registration"], "status": vehicle["status"]} if vehicle else None
-        ),
+        "id": str(vehicle["id"]),
+        "registration": vehicle["registration"],
+        "status": vehicle["status"],
+        "type": vehicle["vehicle_type"],
+        "streams": list(vehicle.get("waste_streams") or []),
+        "capacity_note": vehicle.get("capacity_note"),
+        "helper_name": helper["display_name"] if helper else None,
+        "needs_helper": vehicle["vehicle_type"] in elig.HELPER_TYPES,
+    }
+
+
+def _unready_issue(connection, vehicle: dict[str, Any], user_id: str, today) -> None:
+    # The supervisor sees this under vehicle problems and decides whether it goes for repair.
+    connection.execute(
+        """
+        insert into public.vehicle_issues (vehicle_id, reported_by, description)
+        select %s, %s, 'Not ready at muster (reported at check-in).'
+        where not exists (
+          select 1 from public.vehicle_issues
+          where vehicle_id = %s and status = 'open' and created_at::date = %s
+            and description = 'Not ready at muster (reported at check-in).'
+        )
+        """,
+        (str(vehicle["id"]), user_id, str(vehicle["id"]), today),
+    )
+
+
+def _muster_state(connection, user: AuthenticatedUser) -> dict[str, Any]:
+    today = _today()
+    row = connection.execute(
+        "select * from public.musters where user_id = %s and service_date = %s", (user.id, today)
+    ).fetchone()
+    detail = connection.execute("select designation from public.staff_details where user_id = %s", (user.id,)).fetchone()
+    streams = _open_streams(connection, user.id)
+    driver = "driver" in user.roles
+    vehicle = _vehicle_for_driver(connection, user.id) if driver else None
+    needs_helper = bool(vehicle and vehicle["vehicle_type"] in elig.HELPER_TYPES)
+    state = elig.attendance(connection, user.id, today)
+    blockers = elig.safety_blockers(row, driver=driver, needs_helper=needs_helper)
+    return {
+        "vehicle": _vehicle_out(connection, vehicle),
         "checked_in": bool(row and row["ended_at"] is None),
         "checked_in_at": _iso(row["checked_in_at"]) if row else None,
         "ppe_confirmed": bool(row and row["ppe_confirmed"]),
         "helper_present": row["helper_present"] if row else None,
         "vehicle_ready": row["vehicle_ready"] if row else None,
-        "safety": _safety(designation, streams),
+        "needs_helper": needs_helper,
+        "attendance": state["state"],
+        "attendance_label": elig.ATTENDANCE_TEXT[state["state"]],
+        "report_time": state["report_time"],
+        "can_start": not blockers,
+        "blockers": blockers,
+        "clock": elig.clock_info(),
+        "safety": _safety(detail["designation"] if detail else None, streams),
     }
+
+
+@router.get("/muster/today")
+def muster_today(user: AuthenticatedUser = Depends(current_user)) -> dict[str, Any]:
+    if not user.has("worker", "driver", "supervisor", "administrator"):
+        raise HTTPException(status_code=403, detail="This account has no muster.")
+    with _privileged() as connection:
+        ensure_runs(connection)
+        return _muster_state(connection, user)
 
 
 @router.post("/muster/in")
 def muster_in(body: MusterIn, user: AuthenticatedUser = Depends(current_user)) -> dict[str, Any]:
+    """Attendance. Checking in does not by itself allow work to start: the safety answers do."""
     if not user.has("worker", "driver"):
         raise HTTPException(status_code=403, detail="Only a worker or driver checks in here.")
     today = _today()
     with _privileged() as connection:
         vehicle = _vehicle_for_driver(connection, user.id) if "driver" in user.roles else None
+        if vehicle and body.vehicle_ready is None:
+            raise HTTPException(status_code=422, detail="Say whether the vehicle is ready.")
+        if vehicle and vehicle["vehicle_type"] in elig.HELPER_TYPES and body.helper_present is None:
+            raise HTTPException(status_code=422, detail="Say whether your helper is present.")
         connection.execute(
             """
             insert into public.musters
@@ -926,21 +993,31 @@ def muster_in(body: MusterIn, user: AuthenticatedUser = Depends(current_user)) -
         )
         connection.execute("update public.profiles set on_duty = true where id = %s", (user.id,))
         if vehicle and body.vehicle_ready is False:
-            # The supervisor sees this under vehicle problems and decides whether it goes for repair.
-            connection.execute(
-                """
-                insert into public.vehicle_issues (vehicle_id, reported_by, description)
-                select %s, %s, 'Not ready at muster (reported at check-in).'
-                where not exists (
-                  select 1 from public.vehicle_issues
-                  where vehicle_id = %s and status = 'open' and created_at::date = %s
-                    and description = 'Not ready at muster (reported at check-in).'
-                )
-                """,
-                (str(vehicle["id"]), user.id, str(vehicle["id"]), today),
-            )
+            _unready_issue(connection, vehicle, user.id, today)
         ensure_runs(connection, today)
-    return muster_today(user)
+        return _muster_state(connection, user)
+
+
+@router.patch("/muster/today")
+def correct_safety(body: SafetyBody, user: AuthenticatedUser = Depends(current_user)) -> dict[str, Any]:
+    """Correct a missing or wrong safety answer after checking in, without changing the check-in time."""
+    if not user.has("worker", "driver"):
+        raise HTTPException(status_code=403, detail="Only a worker or driver checks in here.")
+    today = _today()
+    with _privileged() as connection:
+        row = connection.execute(
+            "select * from public.musters where user_id = %s and service_date = %s and ended_at is null", (user.id, today)
+        ).fetchone()
+        if not row:
+            raise HTTPException(status_code=409, detail="Check in for duty first.")
+        values = body.model_dump(exclude_none=True)
+        if values:
+            assignments = ", ".join(f"{column} = %({column})s" for column in values)
+            connection.execute(f"update public.musters set {assignments} where id = %(id)s", {**values, "id": str(row["id"])})
+        vehicle = _vehicle_for_driver(connection, user.id) if "driver" in user.roles else None
+        if vehicle and body.vehicle_ready is False:
+            _unready_issue(connection, vehicle, user.id, today)
+        return _muster_state(connection, user)
 
 
 @router.post("/muster/out")
@@ -959,36 +1036,80 @@ def muster_out(user: AuthenticatedUser = Depends(current_user)) -> dict[str, Any
 
 @router.get("/duties/today")
 def duties_today(user: AuthenticatedUser = Depends(current_user)) -> list[dict[str, Any]]:
+    """Today's regular work, generated from the active schedules. Helpers see the runs they ride on."""
     if not user.has("worker", "driver"):
         raise HTTPException(status_code=403, detail="This account has no routine duties.")
+    today = _today()
     with _privileged() as connection:
-        ensure_runs(connection)
+        ensure_runs(connection, today)
         rows = connection.execute(
             """
             select run.id::text, run.status, run.note, duty.kind, duty.title, duty.street_notes, duty.start_time, duty.end_time,
-              ward.name as ward_name, point.name as mustering_point
+              ward.name as ward_name, point.name as mustering_point, run.assignee_id::text as assignee_id,
+              vehicle.registration, vehicle.vehicle_type, vehicle.status as vehicle_status, vehicle.waste_streams,
+              lead.display_name as lead_name, helper.display_name as helper_name, run.helper_id::text as helper_id
             from public.duty_runs as run
             join public.routine_duties as duty on duty.id = run.duty_id
             left join public.gba_wards as ward on ward.id = duty.ward_id
             left join public.mustering_points as point on point.id = duty.mustering_point_id
-            where run.service_date = %s and run.assignee_id = %s
-            order by duty.kind, duty.title
+            left join public.fleet_vehicles as vehicle on vehicle.id = run.vehicle_id
+            left join public.profiles as lead on lead.id = run.assignee_id
+            left join public.profiles as helper on helper.id = run.helper_id
+            where run.service_date = %(day)s and (run.assignee_id = %(me)s or run.helper_id = %(me)s)
+            order by duty.start_time nulls last, duty.kind, duty.title
             """,
-            (_today(), user.id),
+            {"day": today, "me": user.id},
         ).fetchall()
-    return [
-        {
-            **row,
-            "start_time": row["start_time"].strftime("%H:%M") if row["start_time"] else None,
-            "end_time": row["end_time"].strftime("%H:%M") if row["end_time"] else None,
-        }
-        for row in rows
-    ]
+        muster = connection.execute(
+            "select * from public.musters where user_id = %s and service_date = %s", (user.id, today)
+        ).fetchone()
+    result = []
+    for row in rows:
+        lead = row["assignee_id"] == user.id
+        needs_helper = row["kind"] != "sweeping" and row["vehicle_type"] in elig.HELPER_TYPES
+        blockers = _run_blockers(row, muster, driver=row["kind"] != "sweeping", needs_helper=needs_helper) if lead else []
+        result.append({
+            "id": row["id"],
+            "status": row["status"],
+            "note": row["note"],
+            "kind": row["kind"],
+            "title": row["title"],
+            "street_notes": row["street_notes"],
+            "ward_name": row["ward_name"],
+            "mustering_point": row["mustering_point"],
+            "start_time": elig.hhmm(row["start_time"]),
+            "end_time": elig.hhmm(row["end_time"]),
+            "my_part": "lead" if lead else "helper",
+            "registration": row["registration"],
+            "streams": list(row["waste_streams"] or []),
+            "driver_name": row["lead_name"] if row["kind"] != "sweeping" else None,
+            "helper_name": row["helper_name"],
+            "needs_helper": needs_helper,
+            "can_start": lead and not blockers,
+            "blockers": blockers if lead else ["You ride with this vehicle. The driver starts and closes the run."],
+        })
+    return result
+
+
+def _run_blockers(run: dict[str, Any], muster: dict[str, Any] | None, *, driver: bool, needs_helper: bool) -> list[str]:
+    blockers = elig.safety_blockers(muster, driver=driver, needs_helper=needs_helper)
+    if driver and run.get("registration") and run.get("vehicle_status") not in (None, "available"):
+        blockers.append(f"{run['registration']} is not usable. Your supervisor will move this run.")
+    if needs_helper and not run.get("helper_id"):
+        blockers.append("No helper is assigned to this run. Your supervisor must add one.")
+    return blockers
 
 
 def _run_for_user(connection, run_id: UUID, user_id: str) -> dict[str, Any]:
     row = connection.execute(
-        "select * from public.duty_runs where id = %s and assignee_id = %s",
+        """
+        select run.*, run.helper_id::text as helper_id, duty.kind, vehicle.registration, vehicle.vehicle_type,
+          vehicle.status as vehicle_status
+        from public.duty_runs as run
+        join public.routine_duties as duty on duty.id = run.duty_id
+        left join public.fleet_vehicles as vehicle on vehicle.id = run.vehicle_id
+        where run.id = %s and run.assignee_id = %s
+        """,
         (str(run_id), user_id),
     ).fetchone()
     if not row:
@@ -996,14 +1117,25 @@ def _run_for_user(connection, run_id: UUID, user_id: str) -> dict[str, Any]:
     return row
 
 
+def _require_safe(connection, run: dict[str, Any], user_id: str) -> None:
+    muster = connection.execute(
+        "select * from public.musters where user_id = %s and service_date = %s", (user_id, _today())
+    ).fetchone()
+    driver = run["kind"] != "sweeping"
+    blockers = _run_blockers(run, muster, driver=driver, needs_helper=driver and run["vehicle_type"] in elig.HELPER_TYPES)
+    if blockers:
+        raise HTTPException(status_code=409, detail=" ".join(blockers))
+
+
 @router.post("/duties/{run_id}/start")
 def start_duty(run_id: UUID, user: AuthenticatedUser = Depends(current_user)) -> dict[str, str]:
     with _privileged() as connection:
-        _run_for_user(connection, run_id, user.id)
-        if not _checked_in(connection, user.id):
-            raise HTTPException(status_code=409, detail="Check in for duty first.")
+        run = _run_for_user(connection, run_id, user.id)
+        if run["status"] not in ("scheduled", "in_progress"):
+            raise HTTPException(status_code=409, detail="This duty is not open.")
+        _require_safe(connection, run, user.id)
         connection.execute(
-            "update public.duty_runs set status = 'in_progress' where id = %s and status = 'scheduled'",
+            "update public.duty_runs set status = 'in_progress', updated_at = now() where id = %s and status = 'scheduled'",
             (str(run_id),),
         )
     return {"status": "in_progress"}
@@ -1012,11 +1144,12 @@ def start_duty(run_id: UUID, user: AuthenticatedUser = Depends(current_user)) ->
 @router.post("/duties/{run_id}/complete")
 def complete_duty(run_id: UUID, user: AuthenticatedUser = Depends(current_user)) -> dict[str, str]:
     with _privileged() as connection:
-        row = _run_for_user(connection, run_id, user.id)
-        if row["status"] == "blocked":
+        run = _run_for_user(connection, run_id, user.id)
+        if run["status"] == "blocked":
             raise HTTPException(status_code=409, detail="This duty was handed back.")
-        if not _checked_in(connection, user.id):
-            raise HTTPException(status_code=409, detail="Check in for duty first.")
+        if run["status"] == "done":
+            return {"status": "done"}
+        _require_safe(connection, run, user.id)
         connection.execute("update public.duty_runs set status = 'done', updated_at = now() where id = %s", (str(run_id),))
     return {"status": "done"}
 
@@ -1024,9 +1157,11 @@ def complete_duty(run_id: UUID, user: AuthenticatedUser = Depends(current_user))
 @router.post("/duties/{run_id}/cannot")
 def cannot_duty(run_id: UUID, body: NoteBody, user: AuthenticatedUser = Depends(current_user)) -> dict[str, str]:
     with _privileged() as connection:
-        _run_for_user(connection, run_id, user.id)
+        run = _run_for_user(connection, run_id, user.id)
+        if run["status"] == "done":
+            raise HTTPException(status_code=409, detail="This duty is already done.")
         connection.execute(
-            "update public.duty_runs set status = 'blocked', note = %s where id = %s",
+            "update public.duty_runs set status = 'blocked', note = %s, updated_at = now() where id = %s",
             (body.note.strip(), str(run_id)),
         )
     return {"status": "blocked"}
@@ -1035,45 +1170,119 @@ def cannot_duty(run_id: UUID, body: NoteBody, user: AuthenticatedUser = Depends(
 # --------------------------------------------------------------------------- unloading and supervisor day
 
 
+STREAM_TEXT = {
+    "wet": "wet", "dry": "dry", "sanitary": "sanitary", "special_care": "special care",
+    "construction_demolition": "construction debris", "mixed": "mixed wet and dry", "uncertain": "mixed wet and dry",
+}
+
+
+def _driver_job(connection, job_id: UUID, user_id: str) -> dict[str, Any]:
+    job = connection.execute("select * from public.cleanup_jobs where id = %s", (str(job_id),)).fetchone()
+    if not job or str(job["driver_id"]) != user_id:
+        raise HTTPException(status_code=404, detail="That pickup is not on your route.")
+    return job
+
+
+def _needs_confirmation(job: dict[str, Any]) -> bool:
+    return job["waste_stream"] in (None, "uncertain")
+
+
+@router.get("/jobs/{job_id}/unload-options")
+def unload_options(job_id: UUID, stream: str | None = Query(default=None), user: AuthenticatedUser = Depends(current_user)) -> dict[str, Any]:
+    """Facilities that take this load. Mixed or unconfirmed waste needs one that takes wet and dry waste."""
+    with _privileged() as connection:
+        job = _driver_job(connection, job_id, user.id)
+        effective = stream if (_needs_confirmation(job) and stream) else job["waste_stream"]
+        rows = connection.execute(
+            """
+            select id::text, name, facility_type, streams, latitude, longitude, record_class from public.facilities_ops
+            where coalesce(active, true) and record_class <> all(%s)
+            """,
+            (elig.hidden_people(elig.sees_test_records(connection, user)),),
+        ).fetchall()
+    from app.workflow.routes import _distance_m
+
+    usable = [row for row in rows if elig.facility_takes(row["streams"], None if effective == "mixed" else effective)]
+    here = (job["latitude"], job["longitude"])
+    usable.sort(key=lambda row: (row["record_class"] not in ("operational", "demonstration"),
+                                 _distance_m(here, (row["latitude"], row["longitude"])) if row["latitude"] is not None else 1e9))
+    return {
+        "stream": job["waste_stream"],
+        "stream_label": STREAM_TEXT.get(job["waste_stream"] or "uncertain"),
+        "confirm_stream": _needs_confirmation(job),
+        "facilities": [
+            {"id": row["id"], "name": row["name"], "type": row["facility_type"], "streams": list(row["streams"] or [])}
+            for row in usable[:25]
+        ],
+        "order_note": "Listed nearest first in a straight line. That is not a road distance.",
+    }
+
+
 @router.post("/jobs/{job_id}/unload")
 def unload(job_id: UUID, body: UnloadBody, user: AuthenticatedUser = Depends(current_user)) -> dict[str, Any]:
     note = (body.note or "").strip() or None
     if body.facility_id is None and (note is None or len(note) < 3):
         raise HTTPException(status_code=422, detail="Choose a facility or write where the waste was handed over.")
     with _privileged() as connection:
-        job = connection.execute("select * from public.cleanup_jobs where id = %s", (str(job_id),)).fetchone()
-        if not job or str(job["driver_id"]) != user.id:
-            raise HTTPException(status_code=404, detail="That pickup is not on your route.")
+        job = _driver_job(connection, job_id, user.id)
         if job["pickup_status"] != "collected":
             raise HTTPException(status_code=409, detail="Confirm collection before recording unloading.")
-        facility = None
+        stream = job["waste_stream"]
+        if _needs_confirmation(job):
+            if body.stream is None:
+                raise HTTPException(status_code=422, detail="Confirm what kind of waste was loaded.")
+            stream = body.stream
+        verification = "pending"
         if body.facility_id:
-            facility = connection.execute(
-                "select * from public.facilities_ops where id = %s", (str(body.facility_id),)
-            ).fetchone()
-            if not facility:
+            facility = connection.execute("select * from public.facilities_ops where id = %s", (str(body.facility_id),)).fetchone()
+            if not facility or facility.get("active") is False:
                 raise HTTPException(status_code=422, detail="That facility is not on the list.")
-            streams = list(facility["streams"] or [])
-            if job["waste_stream"] and streams and job["waste_stream"] not in streams:
-                raise HTTPException(status_code=422, detail="That facility does not take this kind of waste.")
+            if not elig.facility_takes(facility["streams"], None if stream == "mixed" else stream):
+                raise HTTPException(status_code=422, detail=f"That facility does not take {STREAM_TEXT.get(stream or 'uncertain')} waste.")
+            verification = "verified"
         connection.execute(
             """
-            insert into public.unloadings (job_id, vehicle_id, facility_id, stream, weight_kg, note, created_by)
-            values (%s, %s, %s, %s, %s, %s, %s)
+            insert into public.unloadings (job_id, vehicle_id, facility_id, stream, weight_kg, note, created_by, driver_id, verification)
+            values (%s, %s, %s, %s, %s, %s, %s, %s, %s)
             on conflict (job_id) do update set
-              facility_id = excluded.facility_id, note = excluded.note, weight_kg = excluded.weight_kg, created_at = now()
+              facility_id = excluded.facility_id, note = excluded.note, weight_kg = excluded.weight_kg, stream = excluded.stream,
+              verification = excluded.verification, verified_by = null, verified_at = null, created_at = now()
             """,
             (
                 str(job_id),
                 str(job["vehicle_id"]) if job["vehicle_id"] else None,
                 str(body.facility_id) if body.facility_id else None,
-                job["waste_stream"],
+                stream,
                 body.weight_kg,
                 note,
                 user.id,
+                user.id,
+                verification,
             ),
         )
-    return {"unloaded": True}
+    return {"unloaded": True, "verification": verification}
+
+
+@router.post("/jobs/{job_id}/unload/verify")
+def verify_unload(job_id: UUID, body: VerifyBody, user: AuthenticatedUser = Depends(require_manager)) -> dict[str, Any]:
+    """A supervisor confirms or rejects a hand-over that was written as free text."""
+    with _privileged() as connection:
+        row = connection.execute(
+            """
+            select unload.id, complaint.gba_ward_id::text as ward_id from public.unloadings as unload
+            join public.cleanup_jobs as job on job.id = unload.job_id
+            join public.complaints as complaint on complaint.id = job.complaint_id
+            where unload.job_id = %s
+            """,
+            (str(job_id),),
+        ).fetchone()
+        if not row or not _supervises_ward(connection, user, row["ward_id"]):
+            raise HTTPException(status_code=404, detail="No unloading is recorded for that cleanup.")
+        connection.execute(
+            "update public.unloadings set verification = %s, verified_by = %s, verified_at = now(), note = coalesce(note, %s) where id = %s",
+            ("verified" if body.accept else "rejected", user.id, body.note, str(row["id"])),
+        )
+    return {"verification": "verified" if body.accept else "rejected"}
 
 
 WORKER_KINDS = {"sweeping"}
@@ -1087,42 +1296,72 @@ def _scope_wards(connection, user: AuthenticatedUser) -> list[str] | None:
     ).fetchall()]
 
 
-def _replacement(connection, run: dict[str, Any], today, exclude: set[str]) -> dict[str, Any] | None:
-    """Suggest a checked-in person for an uncovered duty: right role, same ward, least work left.
+def _window(run: dict[str, Any]):
+    return (run["start_time"], run["end_time"]) if run.get("start_time") and run.get("end_time") else None
 
-    A driver only qualifies with an available vehicle that was not reported unready at muster.
-    """
+
+def _crew_vehicle(connection, run: dict[str, Any], driver_id: str, day, now, used: set[str], helper_id: str | None = None):
+    """The driver's own working vehicle with a valid helper. A helper may be borrowed from the affected crew or idle helpers."""
+    needed = set(run.get("streams") or []) or None
+    present = elig.due_now(day, run.get("start_time"), now)
+    vehicles = connection.execute(
+        "select id::text, registration, vehicle_type, helper_id::text as helper_id from public.fleet_vehicles where driver_id = %s and status = 'available' order by registration",
+        (driver_id,),
+    ).fetchall()
+    first = None
+    for vehicle in vehicles:
+        options = [helper_id] if helper_id else [None]
+        check = elig.check_vehicle(connection, vehicle["id"], driver_id, None, None, day, _window(run), helper_id=options[0],
+                                   now=now, exclude_run=run["id"], needed=needed, require_present=present)
+        if not check.ok and not helper_id and vehicle["vehicle_type"] in elig.HELPER_TYPES:
+            spare = elig.find_helper(connection, day, _window(run), exclude=used | {driver_id}, prefer=[run.get("helper_id")],
+                                     now=now, exclude_run=run["id"], avoid=elig.other_world(run.get("record_class")))
+            if spare:
+                retry = elig.check_vehicle(connection, vehicle["id"], driver_id, None, None, day, _window(run), helper_id=spare[0],
+                                           now=now, exclude_run=run["id"], needed=needed, require_present=present)
+                check = retry if retry.ok else check
+        if check.ok:
+            return vehicle, check
+        first = first or (vehicle, check)
+    return None if first is None else (None, first[1])
+
+
+def _replacement(connection, run: dict[str, Any], today, exclude: set[str], now=None, show_tests: bool = True) -> dict[str, Any] | None:
+    """Suggest a checked-in person for an uncovered duty using the shared checks. Drivers bring a working vehicle and a helper."""
+    now = now or elig.now_local()
     role = "worker" if run["kind"] in WORKER_KINDS else "driver"
     rows = connection.execute(
         """
         select profile.id::text, profile.display_name, detail.designation, detail.home_ward_id::text as home_ward_id,
-          muster.vehicle_ready,
-          (select vehicle.registration from public.fleet_vehicles as vehicle
-            where vehicle.driver_id = profile.id and vehicle.status = 'available' limit 1) as registration,
-          (select vehicle.waste_streams from public.fleet_vehicles as vehicle
-            where vehicle.driver_id = profile.id and vehicle.status = 'available' limit 1) as streams,
           (select count(*) from public.duty_runs as other
-            where other.assignee_id = profile.id and other.service_date = %s and other.status in ('scheduled', 'in_progress')) as left_today,
+            where (other.assignee_id = profile.id or other.helper_id = profile.id) and other.service_date = %s
+              and other.status in ('scheduled', 'in_progress')) as left_today,
           (select count(*) from public.cleanup_jobs as job
-            where (job.worker_id = profile.id or job.driver_id = profile.id) and job.status in ('assigned', 'in_progress')) as open_jobs
+            where (job.worker_id = profile.id or job.driver_id = profile.id or job.helper_id = profile.id)
+              and job.status in ('assigned', 'in_progress')) as open_jobs
         from public.profiles as profile
         join public.user_roles as link on link.user_id = profile.id
         join public.roles as role on role.id = link.role_id
         join public.musters as muster on muster.user_id = profile.id and muster.service_date = %s and muster.ended_at is null
         left join public.staff_details as detail on detail.user_id = profile.id
-        where role.name = %s and profile.active and profile.on_duty
+        where role.name = %s and profile.active and profile.on_duty and profile.record_class <> all(%s)
         """,
-        (today, today, role),
+        (today, today, role, elig.other_world(run.get("record_class"))),
     ).fetchall()
     wanted = {"sweeping": "pourakarmika", "collection": "auto_tipper_driver", "transfer": "compactor_driver"}.get(run["kind"])
     best = None
-    needed = set(run.get("streams") or [])
     for person in rows:
         if person["id"] in exclude:
             continue
+        if role == "worker" and person["designation"] == "collection_helper":
+            continue  # helpers ride with vehicles; they are proposed as helpers, not for sweeping beats
+        check = elig.check_person(connection, person["id"], role, today, _window(run), now=now, exclude_run=run["id"])
+        if not check.ok:
+            continue
+        crew = None
         if role == "driver":
-            carried = set(person["streams"] or [])
-            if not person["registration"] or person["vehicle_ready"] is False or (needed and carried and not needed <= carried):
+            crew = _crew_vehicle(connection, run, person["id"], today, now, exclude)
+            if not crew or crew[0] is None:
                 continue
         key = (
             0 if run["ward_id"] and person["home_ward_id"] == run["ward_id"] else 1,
@@ -1130,53 +1369,74 @@ def _replacement(connection, run: dict[str, Any], today, exclude: set[str]) -> d
             int(person["left_today"]) + int(person["open_jobs"]),
         )
         if best is None or key < best[0]:
-            best = (key, person)
+            best = (key, person, check, crew)
     if best is None:
         return None
-    person = best[1]
+    _, person, check, crew = best
     parts = ["checked in"]
     if run["ward_id"] and person["home_ward_id"] == run["ward_id"]:
         parts.append("same ward")
-    if role == "driver":
-        parts.append(f"vehicle {person['registration']} ready")
+    if run.get("start_time"):
+        parts.append(f"free {elig.hhmm(run['start_time'])}–{elig.hhmm(run['end_time'])}")
+    result = {"id": person["id"], "name": person["display_name"], "registration": None, "vehicle_id": None,
+              "helper_id": None, "helper_name": None, "helper_borrowed": False, "checks": list(check.passed)}
+    if crew:
+        vehicle, vcheck = crew
+        result.update(registration=vehicle["registration"], vehicle_id=vehicle["id"], helper_id=vcheck.info.get("helper_id"),
+                      helper_name=vcheck.info.get("helper_name"), helper_borrowed=bool(vcheck.info.get("helper_borrowed")))
+        result["checks"] += vcheck.passed
+        parts.append(f"vehicle {vehicle['registration']} ready")
+        if result["helper_name"]:
+            parts.append(
+                f"helper {result['helper_name']}" + (" borrowed from another crew, if they agree" if result["helper_borrowed"] else "")
+            )
     parts.append(f"{int(person['left_today'])} routine and {int(person['open_jobs'])} extra jobs left")
-    return {
-        "id": person["id"],
-        "name": person["display_name"],
-        "registration": person["registration"] if role == "driver" else None,
-        "reason": ", ".join(parts).capitalize() + ".",
-    }
+    result["reason"] = ", ".join(parts).capitalize() + "."
+    return result
 
 
-def load_day_runs(connection, wards: list[str] | None, day) -> list[dict[str, Any]]:
-    """Today's duty runs in the given wards (None = all), with check-in and vehicle state."""
+def load_day_runs(connection, wards: list[str] | None, day, show_tests: bool = True) -> list[dict[str, Any]]:
+    """Today's duty runs in the given wards (None = all), with check-in, vehicle and helper state."""
     in_scope = "true" if wards is None else "(duty.ward_id is null or duty.ward_id = any(%(wards)s::uuid[]))"
     return connection.execute(
             f"""
-            select run.id::text, run.status, run.note, run.assignee_id::text as assignee_id,
+            select run.id::text, run.status, run.note, run.assignee_id::text as assignee_id, run.service_date,
               run.original_assignee_id::text as original_assignee_id, duty.record_class,
-              duty.start_time, duty.end_time,
+              duty.start_time, duty.end_time, run.vehicle_id::text as vehicle_id, run.helper_id::text as helper_id,
               duty.kind, duty.title, duty.street_notes, duty.ward_id::text as ward_id, ward.name as ward_name,
-              profile.display_name as assignee_name,
-              vehicle.registration, vehicle.status as vehicle_status, vehicle.waste_streams as streams,
-              muster.id is not null as checked_in, muster.ended_at is not null as ended, muster.vehicle_ready
+              profile.display_name as assignee_name, helper.display_name as helper_name,
+              vehicle.registration, vehicle.vehicle_type, vehicle.status as vehicle_status, vehicle.waste_streams as streams,
+              muster.id is not null as checked_in, muster.ended_at is not null as ended, muster.vehicle_ready,
+              muster.ppe_confirmed, muster.helper_present,
+              helper_muster.id is not null and helper_muster.ended_at is null as helper_checked_in
             from public.duty_runs as run
             join public.routine_duties as duty on duty.id = run.duty_id
             left join public.gba_wards as ward on ward.id = duty.ward_id
             left join public.profiles as profile on profile.id = run.assignee_id
+            left join public.profiles as helper on helper.id = run.helper_id
             left join public.fleet_vehicles as vehicle on vehicle.id = run.vehicle_id
             left join public.musters as muster on muster.user_id = run.assignee_id and muster.service_date = run.service_date
-            where run.service_date = %(today)s and {in_scope}
-            order by duty.kind, duty.title
+            left join public.musters as helper_muster on helper_muster.user_id = run.helper_id and helper_muster.service_date = run.service_date
+            where run.service_date = %(today)s and {in_scope} and duty.record_class <> all(%(hidden)s)
+            order by duty.start_time nulls last, duty.kind, duty.title
             """,
-            {"today": day, "wards": wards or []},
+            {"today": day, "wards": wards or [], "hidden": elig.hidden_people(show_tests)},
         ).fetchall()
 
 
-def run_problem(run: dict[str, Any]) -> tuple[str, str] | None:
-    """Why a run is not covered: (category, plain reason), or None when it is fine."""
-    absent = run["status"] == "scheduled" and (not run["checked_in"] or run["ended"])
-    broken = run["status"] in ("scheduled", "in_progress") and run["kind"] not in WORKER_KINDS and bool(run["registration"]) and (
+def _due_state(run: dict[str, Any], now) -> str:
+    """not_due, late or absent for someone who has not checked in."""
+    if not run.get("start_time") or run["service_date"] < now.date():
+        return "absent"
+    due = datetime.combine(run["service_date"], run["start_time"], elig.ZONE)
+    return "not_due" if now < due else "late" if now < due + elig.LATE_GRACE else "absent"
+
+
+def run_problem(run: dict[str, Any], now=None) -> tuple[str, str] | None:
+    """Why a run is not covered: (category, plain reason), or None when it is fine or not yet due."""
+    now = now or elig.now_local()
+    open_run = run["status"] in ("scheduled", "in_progress")
+    broken = open_run and run["kind"] not in WORKER_KINDS and bool(run["registration"]) and (
         run["vehicle_status"] != "available" or run["vehicle_ready"] is False
     )
     if run["assignee_id"] is None:
@@ -1189,19 +1449,77 @@ def run_problem(run: dict[str, Any]) -> tuple[str, str] | None:
         if run["vehicle_status"] != "available":
             return "breakdown", f"{run['registration']} is not usable"
         return "breakdown", f"{run['registration']} was reported not ready at muster"
-    if absent:
-        return "absence", f"{run['assignee_name']} has not checked in"
+    if run["status"] == "scheduled":
+        if run["ended"]:
+            return "absence", f"{run['assignee_name']} has ended duty"
+        if not run["checked_in"]:
+            state = _due_state(run, now)
+            if state == "late":
+                return "late", f"{run['assignee_name']} has not checked in yet (due {elig.hhmm(run['start_time'])})"
+            if state == "absent":
+                return "absence", f"{run['assignee_name']} has not checked in"
+            return None
+    if open_run and run["kind"] not in WORKER_KINDS and run.get("vehicle_type") in elig.HELPER_TYPES:
+        if not run["helper_id"]:
+            return "no_helper", f"{run['registration']} has no helper for this run"
+        if not run["helper_checked_in"] and _due_state(run, now) == "absent":
+            return "no_helper", f"Helper {run['helper_name']} has not checked in"
     return None
+
+
+def job_alerts(connection, wards: list[str] | None, day, show_tests: bool, now=None) -> list[dict[str, Any]]:
+    """Booked cleanups whose crew or vehicle can no longer do them. The supervisor reassigns or reschedules."""
+    now = now or elig.now_local()
+    in_scope = "true" if wards is None else "complaint.gba_ward_id = any(%(wards)s::uuid[])"
+    rows = connection.execute(
+        f"""
+        select job.id::text, job.reference, job.status, job.pickup_status, job.scheduled_for, job.window_start,
+          job.worker_id::text as worker_id, job.driver_id::text as driver_id, job.helper_id::text as helper_id,
+          worker.display_name as worker_name, driver.display_name as driver_name, helper.display_name as helper_name,
+          worker.on_duty as worker_on, driver.on_duty as driver_on, helper.on_duty as helper_on,
+          vehicle.registration, vehicle.status as vehicle_status
+        from public.cleanup_jobs as job
+        join public.complaints as complaint on complaint.id = job.complaint_id
+        left join public.profiles as worker on worker.id = job.worker_id
+        left join public.profiles as driver on driver.id = job.driver_id
+        left join public.profiles as helper on helper.id = job.helper_id
+        left join public.fleet_vehicles as vehicle on vehicle.id = job.vehicle_id
+        where job.status in ('assigned', 'in_progress') and job.scheduled_for <= %(day)s
+          and {in_scope} and job.record_class <> all(%(hidden)s)
+        order by job.scheduled_for, job.window_start nulls last
+        limit 60
+        """,
+        {"day": day, "wards": wards or [], "hidden": elig.hidden_reports(show_tests)},
+    ).fetchall()
+    alerts = []
+    for job in rows:
+        reasons = []
+        if job["scheduled_for"] < day:
+            reasons.append(f"was booked for {job['scheduled_for'].isoformat()}; reschedule it")
+        if job["registration"] and job["pickup_status"] == "pending" and job["vehicle_status"] != "available":
+            reasons.append(f"{job['registration']} is {job['vehicle_status'].replace('_', ' ')}")
+        for part, on in (("worker", "worker_on"), ("driver", "driver_on"), ("helper", "helper_on")):
+            person = job[f"{part}_id"]
+            if not person or (part != "worker" and job["pickup_status"] != "pending"):
+                continue
+            state = elig.attendance(connection, person, day, now, on_duty=bool(job[on]))["state"]
+            if state in ("absent", "ended", "off_duty"):
+                reasons.append(f"{part} {job[f'{part}_name']} is {elig.ATTENDANCE_TEXT[state]}")
+        if reasons:
+            alerts.append({"job_id": job["id"], "reference": job["reference"], "reason": "; ".join(reasons).capitalize() + "."})
+    return alerts
 
 
 @router.get("/supervisor/day")
 def supervisor_day(user: AuthenticatedUser = Depends(require_manager)) -> dict[str, Any]:
     today = _today()
+    now = elig.now_local()
     with _privileged() as connection:
         ensure_runs(connection, today)
         wards = _scope_wards(connection, user)
-        params = {"today": today, "wards": wards or []}
-        runs = load_day_runs(connection, wards, today)
+        show_tests = elig.sees_test_records(connection, user)
+        params = {"today": today, "wards": wards or [], "hidden": elig.hidden_people(show_tests)}
+        runs = load_day_runs(connection, wards, today, show_tests)
         crew_scope = "true" if wards is None else "(detail.home_ward_id is null or detail.home_ward_id = any(%(wards)s::uuid[]))"
         crew = connection.execute(
             f"""
@@ -1213,7 +1531,7 @@ def supervisor_day(user: AuthenticatedUser = Depends(require_manager)) -> dict[s
             join public.profiles as profile on profile.id = muster.user_id
             left join public.staff_details as detail on detail.user_id = profile.id
             left join public.fleet_vehicles as vehicle on vehicle.id = muster.vehicle_id
-            where muster.service_date = %(today)s and {crew_scope}
+            where muster.service_date = %(today)s and {crew_scope} and profile.record_class <> all(%(hidden)s)
             order by profile.display_name
             """,
             params,
@@ -1222,12 +1540,14 @@ def supervisor_day(user: AuthenticatedUser = Depends(require_manager)) -> dict[s
         vehicles = connection.execute(
             f"""
             select vehicle.id::text, vehicle.registration, vehicle.vehicle_type, vehicle.status, profile.display_name as driver_name,
+              helper.display_name as helper_name, vehicle.waste_streams,
               muster.vehicle_ready, muster.helper_present, muster.id is not null as mustered,
               (select count(*) from public.vehicle_issues as issue where issue.vehicle_id = vehicle.id and issue.status = 'open') as open_issues
             from public.fleet_vehicles as vehicle
             left join public.profiles as profile on profile.id = vehicle.driver_id
+            left join public.profiles as helper on helper.id = vehicle.helper_id
             left join public.musters as muster on muster.user_id = vehicle.driver_id and muster.service_date = %(today)s
-            where vehicle.status <> 'retired' and {vehicle_scope}
+            where vehicle.status <> 'retired' and {vehicle_scope} and vehicle.record_class <> all(%(hidden)s)
             order by vehicle.registration
             """,
             params,
@@ -1237,25 +1557,61 @@ def supervisor_day(user: AuthenticatedUser = Depends(require_manager)) -> dict[s
             select count(*) as n from public.complaints as complaint
             where complaint.location_match in ('unmatched', 'ambiguous')
               and complaint.status in ('submitted', 'under_review', 'needs_clarification')
+              and complaint.record_class <> all(%(hidden)s)
               and (%(admin)s or exists (select 1 from public.profiles where id = %(uid)s and reviews_unassigned))
             """,
-            {"admin": wards is None, "uid": user.id},
+            {"admin": wards is None, "uid": user.id, "hidden": elig.hidden_reports(show_tests)},
         ).fetchone()["n"]
+        unload_scope = "true" if wards is None else "complaint.gba_ward_id = any(%(wards)s::uuid[])"
+        unloads = connection.execute(
+            f"""
+            select job.id::text as job_id, job.reference, unload.note, unload.stream, unload.created_at, unload.verification,
+              facility.name as facility, driver.display_name as driver
+            from public.unloadings as unload
+            join public.cleanup_jobs as job on job.id = unload.job_id
+            join public.complaints as complaint on complaint.id = job.complaint_id
+            left join public.facilities_ops as facility on facility.id = unload.facility_id
+            left join public.profiles as driver on driver.id = coalesce(unload.driver_id, unload.created_by)
+            where unload.verification <> 'verified' and job.status not in ('completed', 'cancelled')
+              and {unload_scope} and job.record_class <> all(%(hidden)s)
+            order by unload.created_at
+            """,
+            {"wards": wards or [], "hidden": elig.hidden_reports(show_tests)},
+        ).fetchall()
         problems = []
+        used: set[str] = set()
         for run in runs:
-            problem = run_problem(run)
+            problem = run_problem(run, now)
             if problem:
-                reason = problem[1]
+                exclude = used | ({run["assignee_id"]} if run["assignee_id"] else set())
+                suggestion = None
+                if problem[0] == "no_helper":
+                    spare = elig.find_helper(connection, today, _window(run), exclude=used, prefer=[], now=now, exclude_run=run["id"],
+                                             avoid=elig.other_world(run["record_class"]))
+                    if spare:
+                        suggestion = {"id": run["assignee_id"], "name": run["assignee_name"], "registration": run["registration"],
+                                      "helper_id": spare[0], "helper_name": spare[1], "helper_borrowed": True,
+                                      "reason": f"Keep {run['assignee_name']} and add helper {spare[1]}, who is checked in and free."}
+                elif problem[0] != "late":
+                    suggestion = _replacement(connection, run, today, exclude, now, show_tests)
+                if suggestion:
+                    used.add(suggestion["id"])
+                    if suggestion.get("helper_id"):
+                        used.add(suggestion["helper_id"])
                 problems.append({
                     "run_id": run["id"],
                     "title": run["title"],
                     "kind": run["kind"],
                     "ward_name": run["ward_name"],
-                    "reason": reason,
-                    "suggestion": _replacement(connection, run, today, {run["assignee_id"]} if run["assignee_id"] else set()),
+                    "category": problem[0],
+                    "reason": problem[1],
+                    "suggestion": suggestion,
+                    "no_valid_option": suggestion is None and problem[0] != "late",
                 })
+        alerts = job_alerts(connection, wards, today, show_tests, now)
     return {
         "date": today.isoformat(),
+        "clock": elig.clock_info(),
         "duties": [
             {
                 "run_id": run["id"],
@@ -1264,13 +1620,22 @@ def supervisor_day(user: AuthenticatedUser = Depends(require_manager)) -> dict[s
                 "street_notes": run["street_notes"],
                 "ward_name": run["ward_name"],
                 "assignee_name": run["assignee_name"],
+                "helper_name": run["helper_name"],
                 "registration": run["registration"],
+                "time": f"{elig.hhmm(run['start_time'])}–{elig.hhmm(run['end_time'])}" if run["start_time"] else None,
                 "status": run["status"],
+                "attendance": (
+                    "on_duty" if run["checked_in"] and not run["ended"] else "ended" if run["ended"] else _due_state(run, now)
+                ),
                 "covering": bool(run["original_assignee_id"] and run["original_assignee_id"] != run["assignee_id"]),
             }
             for run in runs
         ],
         "uncovered": problems,
+        "cleanup_alerts": alerts,
+        "unloads_to_verify": [
+            {**row, "created_at": _iso(row["created_at"]), "stream": STREAM_TEXT.get(row["stream"] or "", row["stream"])} for row in unloads
+        ],
         "crew": [
             {
                 "id": row["id"],
@@ -1293,11 +1658,13 @@ def supervisor_day(user: AuthenticatedUser = Depends(require_manager)) -> dict[s
                 "type": row["vehicle_type"],
                 "status": row["status"],
                 "driver_name": row["driver_name"],
+                "helper_name": row["helper_name"],
+                "streams": list(row["waste_streams"] or []),
                 "readiness": (
                     "under_repair" if row["status"] != "available"
                     else "not_checked_in" if not row["mustered"]
                     else "not_ready" if row["vehicle_ready"] is False
-                    else "no_helper" if row["helper_present"] is False
+                    else "no_helper" if row["helper_present"] is False and row["vehicle_type"] in elig.HELPER_TYPES
                     else "ready"
                 ),
                 "open_issues": int(row["open_issues"]),
@@ -1310,11 +1677,15 @@ def supervisor_day(user: AuthenticatedUser = Depends(require_manager)) -> dict[s
 
 @router.post("/duty-runs/{run_id}/reassign")
 def reassign_run(run_id: UUID, body: ReassignBody, user: AuthenticatedUser = Depends(require_manager)) -> dict[str, Any]:
+    """Give a run to someone else (or add a helper). Every choice is checked again here; nothing infeasible is saved."""
+    now = elig.now_local()
     with _privileged() as connection:
         run = connection.execute(
             """
-            select run.*, duty.kind, duty.ward_id::text as ward_id
+            select run.*, run.id::text as id, run.helper_id::text as helper_id, run.assignee_id::text as assignee_id,
+              duty.record_class, duty.kind, duty.ward_id::text as ward_id, duty.start_time, duty.end_time, vehicle.waste_streams as streams
             from public.duty_runs as run join public.routine_duties as duty on duty.id = run.duty_id
+            left join public.fleet_vehicles as vehicle on vehicle.id = run.vehicle_id
             where run.id = %s for update of run
             """,
             (str(run_id),),
@@ -1324,37 +1695,35 @@ def reassign_run(run_id: UUID, body: ReassignBody, user: AuthenticatedUser = Dep
         if run["status"] == "done":
             raise HTTPException(status_code=409, detail="This duty is already done.")
         role = "worker" if run["kind"] in WORKER_KINDS else "driver"
-        person = connection.execute(
-            """
-            select profile.id from public.profiles as profile
-            join public.user_roles as link on link.user_id = profile.id
-            join public.roles as role on role.id = link.role_id
-            where profile.id = %s and role.name = %s and profile.active
-            """,
-            (str(body.assignee_id), role),
-        ).fetchone()
-        if not person:
-            raise HTTPException(status_code=422, detail=f"Choose an active {role} for this duty.")
-        vehicle_id = run["vehicle_id"]
+        person = str(body.assignee_id)
+        same = person == run["assignee_id"]
+        check = elig.check_person(connection, person, role, run["service_date"], _window(run), now=now, exclude_run=run["id"],
+                                  require_present=elig.due_now(run["service_date"], run["start_time"], now))
+        if not check.ok:
+            raise HTTPException(status_code=422, detail=f"Cannot give this duty to them: {'; '.join(check.problems)}.")
+        vehicle_id, helper_id = run["vehicle_id"], run["helper_id"]
         if role == "driver":
             # The run moves to the new driver's own working vehicle (covers a breakdown as well as an absence).
-            vehicle = connection.execute(
-                "select id from public.fleet_vehicles where driver_id = %s and status = 'available' limit 1",
-                (str(body.assignee_id),),
-            ).fetchone()
-            if not vehicle:
+            crew = _crew_vehicle(connection, run, person, run["service_date"], now, set(),
+                                 helper_id=str(body.helper_id) if body.helper_id else None)
+            if crew is None:
                 raise HTTPException(status_code=422, detail="That driver has no working vehicle today.")
-            vehicle_id = vehicle["id"]
+            vehicle, vcheck = crew
+            if vehicle is None:
+                raise HTTPException(status_code=422, detail=f"No valid crew: {'; '.join(vcheck.problems)}.")
+            vehicle_id, helper_id = vehicle["id"], vcheck.info.get("helper_id")
         connection.execute(
             """
             update public.duty_runs
-            set assignee_id = %s, vehicle_id = %s, status = 'scheduled', note = null, reassigned_by = %s, updated_at = now(),
+            set assignee_id = %s, vehicle_id = %s, helper_id = %s,
+                status = case when %s and status = 'in_progress' then status else 'scheduled' end,
+                note = null, reassigned_by = %s, updated_at = now(),
                 original_assignee_id = coalesce(original_assignee_id, assignee_id)
             where id = %s
             """,
-            (str(body.assignee_id), str(vehicle_id) if vehicle_id else None, user.id, str(run_id)),
+            (person, str(vehicle_id) if vehicle_id else None, helper_id, same, user.id, str(run_id)),
         )
-    return {"run_id": str(run_id), "assignee_id": str(body.assignee_id), "status": "scheduled"}
+    return {"run_id": str(run_id), "assignee_id": person, "helper_id": helper_id, "status": "scheduled"}
 
 
 # --------------------------------------------------------------------------- live vehicle position

@@ -32,17 +32,22 @@ WARD_ARG = {"ward": {"type": "string", "description": "Optional ward name or num
 TOOLS: list[dict[str, Any]] = [
     {"type": "function", "function": {"name": name, "description": description, "parameters": {"type": "object", "properties": WARD_ARG}}}
     for name, description in (
-        ("get_daily_report", "Today's full operations summary: routine duties, attendance, vehicles, GPS freshness, pending reports and cleanups."),
-        ("get_duties", "Today's routine duties with status: done, in progress, not started, handed back, and which need cover."),
-        ("get_workforce", "Today's attendance, who is checked in or absent, and each person's remaining routine duties and extra jobs."),
+        ("get_daily_report", "Today's full summary: automatically generated routine duties, attendance (on duty, late, absent, not yet due), vehicles, GPS freshness, extra citizen cleanups booked with their crew and window, and cleanups that need reassigning."),
+        ("get_duties", "Today's routine duties generated from the schedules, with crew, time, attendance and status, and which need cover or are delayed."),
+        ("get_workforce", "Today's attendance (on duty, late, absent, not yet due, ended) and each person's remaining routine duties and extra cleanups."),
         ("get_fleet", "Vehicles: readiness, breakdowns and open issues, driver and helper, waste types, GPS freshness."),
-        ("get_complaints", "Citizen reports waiting for review and cleanups stuck at each stage (bottlenecks), with references."),
-        ("plan_absence_recovery", "Proposed cover for duties whose person is absent or handed them back, validated against who is checked in now."),
-        ("plan_breakdown_recovery", "Proposed cover for duties and pickups affected by a vehicle breakdown, validated for vehicle availability and waste type."),
+        ("get_complaints", "Citizen reports waiting for review, extra cleanups booked today (crew and shared window), cleanups stuck at each stage, unloading to verify, and cleanups whose crew became unavailable."),
+        ("plan_absence_recovery", "Proposed cover for duties whose person is absent, handed them back or has no helper, checked with the shared eligibility rules. Late crews are listed as delayed, not replaced."),
+        ("plan_breakdown_recovery", "Proposed cover for duties and pickups affected by a vehicle breakdown: a replacement driver, vehicle and helper that pass the shared checks, or 'no valid option'."),
         ("suggest_reassignments", "All current reassignment proposals for routine duties and cleanups."),
-        ("plan_next_day", "Tomorrow's routine duties from the schedule, with risks such as vehicles under repair or people off duty."),
+        ("plan_next_day", "Tomorrow's routine duties from the schedule with risks, extra cleanups booked for tomorrow, and outstanding work carried over."),
     )
 ]
+TOOL_TOPICS = {
+    "get_daily_report": "daily summary", "get_duties": "duties", "get_workforce": "attendance", "get_fleet": "vehicles",
+    "get_complaints": "reports and cleanups", "plan_absence_recovery": "absence plan", "plan_breakdown_recovery": "breakdown plan",
+    "suggest_reassignments": "reassignments", "plan_next_day": "tomorrow",
+}
 TOOL_KINDS = {
     "get_daily_report": "daily", "get_duties": "duties", "get_workforce": "workforce", "get_fleet": "fleet",
     "get_complaints": "complaints", "plan_absence_recovery": "absence", "plan_breakdown_recovery": "breakdown",
@@ -164,7 +169,7 @@ def agent_ask(body: AskBody, user: AuthenticatedUser = Depends(require_manager),
             raise AgentUnavailable("The AI model answered without looking at current data.")
         return {
             "source": "ai",
-            "answer": answer.strip() + f"\n\n---\nData checked: {', '.join(sorted(set(used)))} · {_today().isoformat()} · {scope_label}\n",
+            "answer": answer.strip() + f"\n\n---\nBased on current records ({', '.join(sorted({TOOL_TOPICS.get(name, name) for name in used}))}) · {_today().isoformat()} · {scope_label}\n",
             "tools_used": sorted(set(used)),
             "notice": None,
         }

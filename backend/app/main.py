@@ -1,4 +1,6 @@
-from contextlib import asynccontextmanager
+import asyncio
+import logging
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import Depends, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -16,12 +18,39 @@ from app.workflow.community import router as community_router
 from app.workflow.routes import router as workflow_router
 
 
+GENERATE_EVERY_SECONDS = 600
+
+
+def _generate_today() -> None:
+    """Create today's routine duty runs (Asia/Kolkata date) from the active schedules. Idempotent."""
+    from app.ops.routes import ensure_runs
+    from app.workflow.routes import _privileged
+
+    with _privileged() as connection:
+        ensure_runs(connection)
+
+
+async def _daily_duties() -> None:
+    # Regular work exists whether or not anyone opens a dashboard. Runs every 10 minutes, so a new
+    # day's runs appear shortly after midnight; every read path also calls ensure_runs.
+    while True:
+        try:
+            await asyncio.to_thread(_generate_today)
+        except Exception:  # the database may be down; try again next round
+            logging.getLogger("swachhasetu").warning("Could not generate today's duty runs", exc_info=True)
+        await asyncio.sleep(GENERATE_EVERY_SECONDS)
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     start_worker()
+    task = asyncio.create_task(_daily_duties())
     try:
         yield
     finally:
+        task.cancel()
+        with suppress(asyncio.CancelledError):
+            await task
         stop_worker()
 
 
@@ -39,6 +68,14 @@ app.add_middleware(
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok", "service": "swachhasetu-api"}
+
+
+@app.get("/clock")
+def clock() -> dict:
+    """The app's date and time of day, and whether the local demonstration clock is on."""
+    from app.ops.eligibility import clock_info
+
+    return clock_info()
 
 
 @app.get("/me", response_model=CurrentUser)

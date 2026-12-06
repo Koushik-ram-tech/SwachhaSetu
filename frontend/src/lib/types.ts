@@ -62,9 +62,16 @@ export type Job = {
   status_label: string
   pickup_status: "not_needed" | "pending" | "collected"
   waste_stream?: string | null
+  quantity?: string | null
+  needs_transport?: boolean
+  window?: string | null
+  worker_ready?: boolean
+  driver_ready?: boolean
   unloaded?: boolean
+  unloading?: { facility: string | null; note: string | null; stream: string | null; driver: string | null; verification: "verified" | "pending" | "rejected"; at: string | null } | null
   worker: Person | null
   driver: Person | null
+  helper?: Person | null
   vehicle: { id: string; registration: string; type_label: string; status: string } | null
   worker_note: string | null
   review_note: string | null
@@ -84,6 +91,9 @@ export type StaffMember = {
   role: "worker" | "driver"
   open_jobs: number
   vehicle: string | null
+  designation?: string | null
+  attendance?: string
+  attendance_label?: string
 }
 
 export type Overview = {
@@ -153,7 +163,20 @@ export type Suggestion = {
   worker: { id: string; name: string; reason: string } | null
   needs_vehicle: boolean
   vehicle_reason: string
-  vehicle: { vehicle_id: string; registration: string; vehicle_type: string; driver_id: string; driver_name: string; reason: string } | null
+  vehicle: {
+    vehicle_id: string
+    registration: string
+    vehicle_type: string
+    driver_id: string
+    driver_name: string
+    helper_id: string | null
+    helper_name: string | null
+    helper_borrowed: boolean
+    reason: string
+  } | null
+  window: string | null
+  window_start: string | null
+  window_note: string | null
   notes: string[]
 }
 

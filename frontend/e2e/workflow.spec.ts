@@ -13,6 +13,30 @@ async function pick(select: Locator, name: string) {
   await select.selectOption(value!)
 }
 
+const API = process.env.E2E_API_URL ?? "http://127.0.0.1:8000"
+
+// Call the API as the signed-in user (setup steps that are not part of the journey under test).
+async function callApi<T>(page: Page, method: string, path: string, data?: unknown): Promise<T> {
+  const token = await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((item) => item.endsWith("-auth-token"))
+    return key ? (JSON.parse(localStorage.getItem(key)!) as { access_token: string }).access_token : ""
+  })
+  const response = await page.request.fetch(`${API}${path}`, { method, headers: { Authorization: `Bearer ${token}` }, data })
+  expect(response.ok(), `${method} ${path}: ${await response.text()}`).toBeTruthy()
+  return (await response.json()) as T
+}
+
+// Check in through the duty card, answering every safety question explicitly.
+async function checkIn(page: Page) {
+  const card = page.getByTestId("duty-day")
+  await expect(card).toBeVisible()
+  const button = card.getByRole("button", { name: "Check in for duty" })
+  if (!(await button.isVisible())) return
+  for (const group of await card.getByRole("group").all()) await group.getByText("Yes", { exact: true }).click()
+  await button.click()
+  await expect(button).toHaveCount(0)
+}
+
 async function signIn(browser: Browser, email: string): Promise<Page> {
   const context = await browser.newContext(geo)
   const page = await context.newPage()
@@ -37,6 +61,22 @@ test("report, assign, clean, collect, approve, and see it cleaned", async ({ bro
   await citizen.getByRole("button", { name: "Send report" }).click()
   const reference = (await citizen.getByTestId("complaint-reference").textContent())!.trim()
 
+  // Setup: the Dev Driver's auto tipper needs a helper of its own (D46). A fresh test helper keeps the window free.
+  const admin = await signIn(browser, "administrator@swachhasetu.local")
+  const helper = await callApi<{ id: string }>(admin, "POST", "/people", {
+    display_name: `E2E Helper ${Date.now()}`, email: `e2e.helper.${Date.now()}@swachhasetu.local`, password: PASSWORD, role: "worker",
+  })
+  await callApi(admin, "PATCH", `/people/${helper.id}/assignment`, { designation: "collection_helper" })
+  const vehicles = await callApi<{ id: string; driver_name: string | null; status: string }[]>(admin, "GET", "/vehicles")
+  const devVehicle = vehicles.find((item) => item.driver_name === "Dev Driver" && item.status !== "retired")!
+  await callApi(admin, "PATCH", `/vehicles/${devVehicle.id}`, { helper_id: helper.id, status: "available", waste_streams: ["wet", "dry"] })
+
+  // Attendance with explicit safety answers comes before any work.
+  const worker = await signIn(browser, "worker@swachhasetu.local")
+  await checkIn(worker)
+  const driver = await signIn(browser, "driver@swachhasetu.local")
+  await checkIn(driver)
+
   const supervisor = await signIn(browser, "supervisor@swachhasetu.local")
   await supervisor.goto("/app/supervisor/reports")
   await supervisor.getByPlaceholder("Search by reference").fill(reference)
@@ -50,26 +90,32 @@ test("report, assign, clean, collect, approve, and see it cleaned", async ({ bro
   await expect(dialog.getByRole("combobox", { name: /^Vehicle/ })).not.toHaveValue("")
   await dialog.getByRole("button", { name: "Assign cleanup" }).click()
   await supervisor.waitForURL(/\/jobs\//)
+  await expect(supervisor.getByText(/Window/).first()).toBeVisible()
 
-  const worker = await signIn(browser, "worker@swachhasetu.local")
+  // The worker starts at the spot; the clean-site photo waits until the waste is loaded.
+  await worker.goto("/app/worker")
   await worker.getByRole("link", { name: new RegExp(reference) }).first().click()
-  await worker.getByRole("button", { name: "I'm starting this cleanup" }).click()
-  await worker.getByRole("button", { name: /Finished: add after photo/ }).click()
+  await worker.getByRole("button", { name: /start the cleanup/ }).click()
+  await expect(worker.getByRole("button", { name: /Finished: add clean-site photo/ })).toBeDisabled()
+
+  await driver.goto("/app/driver")
+  const stop = driver.locator(".card", { hasText: reference })
+  await expect(driver.getByRole("link", { name: /Start route in Google Maps/ })).toHaveAttribute("href", /google\.com\/maps\/dir/)
+  await stop.getByRole("button", { name: /Loaded and collected/ }).click()
+
+  await worker.reload()
+  await worker.getByRole("button", { name: /Finished: add clean-site photo/ }).click()
   await worker.setInputFiles('input[type="file"]', AFTER)
   await worker.getByRole("button", { name: "Send for approval" }).click()
   await expect(worker.getByText("Sent. Your supervisor will check")).toBeVisible()
 
-  // Approval waits for the pickup.
+  // Approval waits for the unloading record at a facility that takes this waste.
   await supervisor.reload()
   await expect(supervisor.getByRole("button", { name: "Approve" })).toBeDisabled()
-  await expect(supervisor.getByText("The driver has not collected the waste yet.", { exact: false })).toBeVisible()
-
-  const driver = await signIn(browser, "driver@swachhasetu.local")
-  const stop = driver.locator(".card", { hasText: reference })
-  await expect(driver.getByRole("link", { name: /Start route in Google Maps/ })).toHaveAttribute("href", /google\.com\/maps\/dir/)
-  await stop.getByRole("button", { name: /Collected/ }).click()
-  await stop.getByLabel("Where was it handed over?").fill("Ward transfer point")
-  await stop.getByRole("button", { name: "Save unloading" }).click()
+  const unload = stop.getByTestId("unload")
+  await expect(unload.getByRole("combobox", { name: /Facility/ }).locator("option")).not.toHaveCount(1)
+  await unload.getByRole("combobox", { name: /Facility/ }).selectOption({ index: 1 })
+  await unload.getByRole("button", { name: "Save unloading" }).click()
   await expect(stop).toHaveCount(0)
 
   await supervisor.reload()

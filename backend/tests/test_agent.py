@@ -14,6 +14,7 @@ import psycopg
 import pytest
 
 from app.agent import data, llm
+from app.ops import eligibility as elig
 from app.main import app
 from app.settings import get_settings
 from tests.test_authorization import PASSWORD
@@ -27,9 +28,9 @@ def show_test_records():
     with psycopg.connect(get_settings().database_url) as connection:
         if connection.execute("select count(*) from public.gba_wards").fetchone()[0] != 369:
             pytest.skip("Run `python -m app.ops.import_boundaries` first.")
-    data.HIDE_TEST_RECORDS = False  # these tests look at their own test records
+    elig.HIDE_TEST_RECORDS = False  # these tests look at their own test records
     yield
-    data.HIDE_TEST_RECORDS = True
+    elig.HIDE_TEST_RECORDS = True
 
 
 def _sql(query: str, *params):
@@ -53,6 +54,7 @@ def setup(team: dict):  # noqa: F811
     absent = client.post("/people", headers=admin, json={"display_name": f"Absent Agent {uuid4().hex[:4]}", "email": email, "password": PASSWORD, "role": "worker"}).json()
     standby_email = f"test.driver.{uuid4().hex[:8]}@swachhasetu.local"
     standby = client.post("/people", headers=admin, json={"display_name": f"Standby Agent {uuid4().hex[:4]}", "email": standby_email, "password": PASSWORD, "role": "driver"}).json()
+    client.patch(f"/people/{standby['id']}/assignment", headers=admin, json={"designation": "auto_tipper_driver", "home_ward_id": ward})
     spare = client.post("/vehicles", headers=admin, json={"registration": f"TEST-S{uuid4().hex[:4]}", "vehicle_type": "auto_tipper", "driver_id": standby["id"]}).json()
     client.patch(f"/vehicles/{spare['id']}", headers=admin, json={"waste_streams": ["wet", "dry", "sanitary"], "home_ward_id": ward})
     client.patch(f"/vehicles/{team['vehicle']}", headers=admin, json={"waste_streams": ["wet", "dry"], "home_ward_id": ward})
@@ -63,10 +65,14 @@ def setup(team: dict):  # noqa: F811
     client.post("/muster/in", headers=auth("worker@swachhasetu.local"), json={"ppe_confirmed": True})
     client.post("/muster/in", headers=auth("driver@swachhasetu.local"), json={"ppe_confirmed": True, "vehicle_ready": True, "helper_present": True})
     client.post("/muster/in", headers=auth(standby_email), json={"ppe_confirmed": True, "vehicle_ready": True, "helper_present": True})
-    yield {"ward": ward, "absent": absent, "standby": standby, "standby_email": standby_email, "spare": spare, "beat": beat["id"], "route": route["id"], **team}
+    helper_email = f"test.helper.{uuid4().hex[:8]}@swachhasetu.local"
+    helper = client.post("/people", headers=admin, json={"display_name": f"Helper Agent {uuid4().hex[:4]}", "email": helper_email, "password": PASSWORD, "role": "worker"}).json()
+    client.patch(f"/people/{helper['id']}/assignment", headers=admin, json={"designation": "collection_helper", "home_ward_id": ward})
+    yield {"ward": ward, "absent": absent, "standby": standby, "standby_email": standby_email, "spare": spare, "beat": beat["id"],
+           "route": route["id"], "helper": helper, "helper_email": helper_email, **team}
     for duty in (beat["id"], route["id"]):
         client.patch(f"/routine-duties/{duty}", headers=admin, json={"active": False})
-    for person in (absent["id"], standby["id"]):
+    for person in (absent["id"], standby["id"], helper["id"]):
         client.patch(f"/people/{person}", headers=admin, json={"active": False})
     client.patch(f"/vehicles/{spare['id']}", headers=admin, json={"status": "retired"})
     client.patch(f"/vehicles/{team['vehicle']}", headers=admin, json={"status": "available"})
@@ -136,7 +142,8 @@ def test_recovery_plans_are_valid_and_change_nothing(setup: dict) -> None:
     step = next(item for item in plan["plan"] if item["duty"].startswith("Test agent beat"))
     assert step["problem"].endswith("has not checked in")
     assert step["proposal"]["give_to"] != setup["absent"]["display_name"]
-    assert "checked in now" in step["validated"] and "is a worker" in step["validated"]
+    assert step["status"] == "proposal (not applied)"
+    assert "checked in" in step["checks_passed"] and "is a worker" in step["checks_passed"]
     proposed = [item["proposal"]["give_to"] for item in plan["plan"] if item.get("proposal")]
     assert len(proposed) == len(set(proposed)), "nobody is proposed twice"
 
@@ -144,13 +151,26 @@ def test_recovery_plans_are_valid_and_change_nothing(setup: dict) -> None:
     admin = auth("administrator@swachhasetu.local")
     client.patch(f"/vehicles/{setup['vehicle']}", headers=admin, json={"status": "under_repair"})
     try:
+        # An auto tipper without a helper of its own is never valid on its own (the DEMO-AT-04 case).
+        from app.ops import eligibility
+        from app.workflow.routes import _today
+
+        with psycopg.connect(get_settings().database_url, row_factory=psycopg.rows.dict_row) as connection:
+            alone = eligibility.check_vehicle(connection, setup["spare"]["id"], setup["standby"]["id"], "wet", None, _today())
+        assert not alone.ok and any("no helper" in problem for problem in alone.problems)
+        bad = client.post(f"/duty-runs/{_sql('select id::text from public.duty_runs where duty_id = %s order by service_date desc limit 1', setup['route'])[0][0]}/reassign",
+                          headers=auth(sup_b), json={"assignee_id": setup["standby"]["id"], "helper_id": setup["absent"]["id"]})
+        assert bad.status_code == 422, "a helper who is not checked in is refused"
+
+        client.post("/muster/in", headers=auth(setup["helper_email"]), json={"ppe_confirmed": True})
         broken = report(sup_b, "breakdown")["data"]
         step = next(item for item in broken["routine_duties"] if item["duty"].startswith("Test agent route"))
         assert "under repair" in step["problem"]
         assert step["proposal"]["give_to"] == setup["standby"]["display_name"]
         assert step["proposal"]["vehicle"] == setup["spare"]["registration"]
-        assert any(check.startswith(f"vehicle {setup['spare']['registration']} available") for check in step["validated"])
-        assert "carries the same waste types" in step["validated"]
+        assert step["proposal"]["helper"] and step["proposal"]["helper_from_another_crew"]
+        assert f"{setup['spare']['registration']} available" in step["checks_passed"]
+        assert "carries the same waste types" in step["checks_passed"] and "helper available" in step["checks_passed"]
 
         after = _sql("select assignee_id, vehicle_id, status from public.duty_runs where duty_id in (%s, %s) order by duty_id", setup["beat"], setup["route"])
         assert after == before, "the agent only proposes; nothing was reassigned"
@@ -160,6 +180,7 @@ def test_recovery_plans_are_valid_and_change_nothing(setup: dict) -> None:
         moved = client.post(f"/duty-runs/{run_id}/reassign", headers=auth(sup_b), json={"assignee_id": setup["standby"]["id"]})
         assert moved.status_code == 200, moved.text
         assert _sql("select vehicle_id::text from public.duty_runs where id = %s", run_id)[0][0] == setup["spare"]["id"]
+        assert _sql("select helper_id is not null from public.duty_runs where id = %s", run_id)[0][0]
     finally:
         client.patch(f"/vehicles/{setup['vehicle']}", headers=admin, json={"status": "available"})
 
@@ -249,7 +270,7 @@ def test_ai_uses_tools_and_keeps_private_data_local(setup: dict, ai_on, monkeypa
     question = f"Is {setup['absent']['display_name']} absent?"
     answer = ask("supervisor.b@swachhasetu.local", question)
     assert answer["source"] == "ai" and answer["tools_used"] == ["get_duties", "get_workforce"]
-    assert "Data checked:" in answer["answer"]
+    assert "Based on current records" in answer["answer"]
 
     outbound = json_dumps(sent)
     assert setup["absent"]["display_name"] not in outbound, "staff names are replaced before sending"
@@ -257,7 +278,7 @@ def test_ai_uses_tools_and_keeps_private_data_local(setup: dict, ai_on, monkeypa
     assert "No ward called 'Ejipura' is in your area" in outbound, "an out-of-scope ward is refused to the model"
     body = sent[0]
     assert body["model"].endswith(":free") and body["provider"]["max_price"] == {"prompt": 0, "completion": 0}
-    assert body["max_tokens"] <= 1000 and len(sent) <= llm.MAX_ROUNDS
+    assert body["max_tokens"] <= 2000 and len(sent) <= llm.MAX_ROUNDS
     # The token in the answer is turned back into the real name, locally.
     assert "has not checked in today" in answer["answer"] and "Staff-" not in answer["answer"].split("---")[0]
 
@@ -315,3 +336,9 @@ def test_demo_setup_is_idempotent() -> None:
     first = counts()
     demo_setup.run()
     assert counts() == first == (len(demo_setup.PEOPLE), len(demo_setup.VEHICLES), len(demo_setup.DUTIES), len(demo_setup.POINTS))
+
+
+def test_cut_off_answers_end_cleanly() -> None:
+    cut = llm.tidy_cut("# Plan\n- **Beat 1**: give to Staff-01\n| a | b |\n|---|---|\n| x | y |\n- **Beat 2**: give to Sta")
+    assert "Sta" not in cut.split("\n")[-3] and cut.count("**") % 2 == 0
+    assert cut.endswith("for the rest.)_") and "| x | y |" in cut

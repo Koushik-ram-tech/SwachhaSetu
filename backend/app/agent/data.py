@@ -17,23 +17,14 @@ from typing import Any
 from fastapi import HTTPException
 
 from app.deps import AuthenticatedUser
-from app.ops.routes import LIVE_SECONDS, STALE_SECONDS, WORKER_KINDS, _replacement, ensure_runs, load_day_runs, run_problem
+from app.ops import eligibility as elig
+from app.ops.routes import (
+    LIVE_SECONDS, STALE_SECONDS, WORKER_KINDS, _due_state, _replacement, ensure_runs, job_alerts, load_day_runs, run_problem,
+)
 from app.workflow.routes import _today
 
-# Test records left out of every answer. Automated tests switch this off to check their own data.
-HIDE_TEST_RECORDS = True
-
-
-def hidden_people() -> list[str]:
-    return ["automated_test"] if HIDE_TEST_RECORDS else []
-
-
-def hidden_reports() -> list[str]:
-    return ["academic_test"] if HIDE_TEST_RECORDS else []
-
-
-def _visible(row: dict[str, Any]) -> bool:
-    return not HIDE_TEST_RECORDS or row.get("record_class") != "automated_test"
+# The same record-class rule as the dashboards (app/ops/eligibility.py): test records are left out
+# unless the person asking is a development or test account. It travels on the Scope.
 
 DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
 
@@ -41,7 +32,8 @@ DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday",
 class Scope:
     """The wards a user may see. Supervisors: their own wards. Administrators: all (None)."""
 
-    def __init__(self, wards: list[str] | None, label: str, reviews_unassigned: bool, strict: bool = False) -> None:
+    def __init__(self, wards: list[str] | None, label: str, reviews_unassigned: bool, strict: bool = False, show_tests: bool = False) -> None:
+        self.show_tests = show_tests
         self.wards = wards
         self.label = label
         self.reviews_unassigned = reviews_unassigned
@@ -63,6 +55,7 @@ def scope_for(connection, user: AuthenticatedUser, ward: str | None = None) -> S
     admin = "administrator" in user.roles
     if not admin and "supervisor" not in user.roles:
         raise HTTPException(status_code=403, detail="Only supervisors and administrators can use this.")
+    show_tests = elig.sees_test_records(connection, user)
     if admin:
         wards = None
         flag = True
@@ -86,18 +79,18 @@ def scope_for(connection, user: AuthenticatedUser, ward: str | None = None) -> S
         if not rows:
             raise HTTPException(status_code=404, detail=f"No ward called '{term}' is in your area.")
         row = rows[0]
-        return Scope([row["id"]], _ward_text(row), False, strict=True)
+        return Scope([row["id"]], _ward_text(row), False, strict=True, show_tests=show_tests)
     if wards is None:
-        return Scope(None, "All wards (administrator)", flag)
+        return Scope(None, "All wards (administrator)", flag, show_tests=show_tests)
     if not wards:
-        return Scope([], "No wards assigned", flag)
+        return Scope([], "No wards assigned", flag, show_tests=show_tests)
     names = connection.execute(
         "select ward_no, name from public.gba_wards where id = any(%s::uuid[]) order by name limit 4", (wards,)
     ).fetchall()
     label = ", ".join(_ward_text(row) for row in names[:3])
     if len(wards) > 3:
         label = f"{len(wards)} wards (including {label})"
-    return Scope(wards, label, flag)
+    return Scope(wards, label, flag, show_tests=show_tests)
 
 
 def _in_scope(run: dict[str, Any], scope: Scope) -> bool:
@@ -127,12 +120,17 @@ def _hhmm(value) -> str | None:
 
 def duties(connection, scope: Scope, day: date | None = None) -> dict[str, Any]:
     day = day or _today()
+    now = elig.now_local()
     ensure_runs(connection, day)
-    runs = [run for run in load_day_runs(connection, scope.wards, day) if _visible(run) and _in_scope(run, scope)]
+    runs = [run for run in load_day_runs(connection, scope.wards, day, scope.show_tests) if _in_scope(run, scope)]
     rows = []
-    counts = {"total": 0, "done": 0, "in_progress": 0, "not_started": 0, "handed_back": 0, "uncovered": 0}
+    counts = {"total": 0, "done": 0, "in_progress": 0, "not_started": 0, "handed_back": 0, "uncovered": 0, "crew_late": 0, "not_yet_due": 0}
     for run in runs:
-        problem = run_problem(run)
+        problem = run_problem(run, now)
+        if problem and problem[0] == "late":
+            counts["crew_late"] += 1
+        elif run["status"] == "scheduled" and not run["checked_in"] and not run["ended"] and _due_state(run, now) == "not_due":
+            counts["not_yet_due"] += 1
         counts["total"] += 1
         if run["status"] == "done":
             counts["done"] += 1
@@ -142,18 +140,22 @@ def duties(connection, scope: Scope, day: date | None = None) -> dict[str, Any]:
             counts["handed_back"] += 1
         else:
             counts["not_started"] += 1
-        if problem:
+        if problem and problem[0] != "late":
             counts["uncovered"] += 1
         rows.append({
-            "run": run["id"][:8],
             "duty": run["title"],
             "kind": run["kind"],
             "ward": run["ward_name"],
+            "assignment": "confirmed (generated from the schedule)",
             "assignee": run["assignee_name"],
+            "helper": run["helper_name"],
             "vehicle": run["registration"],
             "time": f"{_hhmm(run['start_time'])}–{_hhmm(run['end_time'])}" if run["start_time"] else None,
             "status": {"scheduled": "not started", "blocked": "handed back"}.get(run["status"], run["status"].replace("_", " ")),
-            "checked_in": bool(run["checked_in"]) and not run["ended"],
+            "attendance": (
+                "on duty" if run["checked_in"] and not run["ended"] else "ended duty" if run["ended"]
+                else {"not_due": "not yet due", "late": "late", "absent": "absent"}[_due_state(run, now)]
+            ),
             "covering_for_someone": bool(run["original_assignee_id"] and run["original_assignee_id"] != run["assignee_id"]),
             "problem": problem[1] if problem else None,
             "problem_type": problem[0] if problem else None,
@@ -170,18 +172,25 @@ def workforce(connection, scope: Scope, day: date | None = None) -> dict[str, An
     rows = connection.execute(
         f"""
         with scheduled as (
-          select run.assignee_id, count(*) filter (where run.status in ('scheduled', 'in_progress')) as left_today,
+          select person as assignee_id, count(*) filter (where status in ('scheduled', 'in_progress')) as left_today,
             count(*) as runs_today
-          from public.duty_runs as run join public.routine_duties as duty on duty.id = run.duty_id
-          where run.service_date = %(day)s and duty.record_class <> all(%(hidden)s) and {scope.sql('duty.ward_id')}
-          group by run.assignee_id
+          from (
+            select run.assignee_id as person, run.status from public.duty_runs as run
+            join public.routine_duties as duty on duty.id = run.duty_id
+            where run.service_date = %(day)s and duty.record_class <> all(%(hidden)s) and {scope.sql('duty.ward_id')}
+            union all
+            select run.helper_id, run.status from public.duty_runs as run
+            join public.routine_duties as duty on duty.id = run.duty_id
+            where run.helper_id is not null and run.service_date = %(day)s and duty.record_class <> all(%(hidden)s) and {scope.sql('duty.ward_id')}
+          ) as work
+          group by person
         )
         select profile.id::text, profile.display_name, profile.on_duty, detail.designation,
           ward.name as home_ward, role.name as role,
           muster.checked_in_at, muster.ended_at,
           coalesce(scheduled.left_today, 0) as left_today, coalesce(scheduled.runs_today, 0) as runs_today,
           (select count(*) from public.cleanup_jobs as job
-            where (job.worker_id = profile.id or job.driver_id = profile.id)
+            where (job.worker_id = profile.id or job.driver_id = profile.id or job.helper_id = profile.id)
               and job.status in ('assigned', 'in_progress')) as open_jobs
         from public.profiles as profile
         join public.user_roles as link on link.user_id = profile.id
@@ -194,17 +203,12 @@ def workforce(connection, scope: Scope, day: date | None = None) -> dict[str, An
           and ({scope.sql('detail.home_ward_id', allow_null=False)} or scheduled.assignee_id is not null)
         order by role.name, profile.display_name
         """,
-        {**scope.params, "day": day, "hidden": hidden_people()},
+        {**scope.params, "day": day, "hidden": elig.hidden_people(scope.show_tests)},
     ).fetchall()
     people = []
+    now = elig.now_local()
     for row in rows:
-        present = row["checked_in_at"] is not None and row["ended_at"] is None
-        state = (
-            "checked in" if present
-            else "ended duty" if row["checked_in_at"] is not None
-            else "marked off duty" if not row["on_duty"]
-            else "not checked in"
-        )
+        state = elig.ATTENDANCE_TEXT[elig.attendance(connection, row["id"], day, now, on_duty=row["on_duty"])["state"]]
         people.append({
             "name": row["display_name"],
             "role": row["role"],
@@ -220,7 +224,9 @@ def workforce(connection, scope: Scope, day: date | None = None) -> dict[str, An
         "staff_in_scope": len(people),
         "scheduled_today": len(scheduled),
         "checked_in": sum(1 for person in people if person["attendance"] == "checked in"),
-        "scheduled_not_checked_in": sum(1 for person in scheduled if person["attendance"] == "not checked in"),
+        "absent": sum(1 for person in scheduled if person["attendance"] in ("absent (not checked in)", "not checked in")),
+        "late": sum(1 for person in scheduled if person["attendance"] == "late, not checked in yet"),
+        "not_yet_due": sum(1 for person in scheduled if person["attendance"] == "not yet due"),
         "ended_duty": sum(1 for person in people if person["attendance"] == "ended duty"),
         "available_with_no_work_left": sum(
             1 for person in people
@@ -255,7 +261,7 @@ def fleet(connection, scope: Scope, day: date | None = None) -> dict[str, Any]:
         where vehicle.status <> 'retired' and vehicle.record_class <> all(%(hidden)s) and {scope.sql('vehicle.home_ward_id')}
         order by vehicle.registration
         """,
-        {**scope.params, "day": day, "hidden": hidden_people()},
+        {**scope.params, "day": day, "hidden": elig.hidden_people(scope.show_tests)},
     ).fetchall()
     vehicles = []
     for row in rows:
@@ -308,7 +314,7 @@ def fleet(connection, scope: Scope, day: date | None = None) -> dict[str, Any]:
 def complaints(connection, scope: Scope) -> dict[str, Any]:
     unassigned = "(complaint.gba_ward_id is null and complaint.location_match in ('unmatched', 'ambiguous') and %(reviews)s)"
     where = f"(({scope.sql('complaint.gba_ward_id', allow_null=False)}) or {unassigned}) and complaint.record_class <> all(%(hidden)s)"
-    params = {**scope.params, "reviews": scope.reviews_unassigned, "hidden": hidden_reports()}
+    params = {**scope.params, "reviews": scope.reviews_unassigned, "hidden": elig.hidden_reports(scope.show_tests)}
     status_rows = connection.execute(
         f"""
         select complaint.status, count(*) as n from public.complaints as complaint
@@ -332,12 +338,16 @@ def complaints(connection, scope: Scope) -> dict[str, Any]:
     jobs = connection.execute(
         f"""
         select job.reference, job.status, job.pickup_status, job.waste_stream, coalesce(complaint.ward_label, '') as ward,
-          worker.display_name as worker, vehicle.registration as vehicle,
+          worker.display_name as worker, vehicle.registration as vehicle, driver.display_name as driver, helper.display_name as helper,
+          job.scheduled_for, job.window_start, job.window_end,
           exists (select 1 from public.unloadings as unload where unload.job_id = job.id) as unloaded,
+          exists (select 1 from public.unloadings as unload where unload.job_id = job.id and unload.verification <> 'verified') as unload_unverified,
           extract(epoch from now() - job.created_at) / 3600 as hours
         from public.cleanup_jobs as job
         join public.complaints as complaint on complaint.id = job.complaint_id
         left join public.profiles as worker on worker.id = job.worker_id
+        left join public.profiles as driver on driver.id = job.driver_id
+        left join public.profiles as helper on helper.id = job.helper_id
         left join public.fleet_vehicles as vehicle on vehicle.id = job.vehicle_id
         where {where} and job.status in ('assigned', 'in_progress', 'awaiting_review', 'needs_reassignment')
         order by job.created_at
@@ -351,8 +361,28 @@ def complaints(connection, scope: Scope) -> dict[str, Any]:
         "cleanup_in_progress": [job for job in jobs if job["status"] == "in_progress"],
         "waiting_for_pickup": [job for job in jobs if job["pickup_status"] == "pending" and job["status"] in ("in_progress", "awaiting_review")],
         "collected_not_unloaded": [job for job in jobs if job["pickup_status"] == "collected" and job["vehicle"] and not job["unloaded"]],
+        "unloading_to_verify": [job for job in jobs if job["unload_unverified"]],
         "waiting_for_approval": [job for job in jobs if job["status"] == "awaiting_review"],
     }
+    today = _today()
+    booked = [
+        {
+            "job": job["reference"],
+            "ward": job["ward"],
+            "window": f"{_hhmm(job['window_start'])}–{_hhmm(job['window_end'])}" if job["window_start"] else "worker only, any time today",
+            "assignment": "confirmed",
+            "worker": job["worker"],
+            "driver": job["driver"],
+            "helper": job["helper"],
+            "vehicle": job["vehicle"],
+            "stage": job["status"].replace("_", " ") + (", waiting for pickup" if job["pickup_status"] == "pending" else ""),
+        }
+        for job in jobs if job["scheduled_for"] == today and job["status"] in ("assigned", "in_progress")
+    ][:10]
+    alerts = [
+        alert for alert in job_alerts(connection, scope.wards, today, scope.show_tests)
+        if not scope.strict or alert["reference"] in {job["reference"] for job in jobs}
+    ]
     return {
         "scope": scope.label,
         "reports_waiting_for_review": {
@@ -371,6 +401,8 @@ def complaints(connection, scope: Scope) -> dict[str, Any]:
             for row in waiting
         ],
         "cleanup_counts": {key: len(value) for key, value in stages.items()},
+        "extra_cleanups_booked_today": booked,
+        "cleanups_needing_reassignment_or_reschedule": [{"job": alert["reference"], "reason": alert["reason"]} for alert in alerts[:8]],
         "bottlenecks": {
             key: [
                 {"job": job["reference"], "ward": job["ward"], "worker": job["worker"], "vehicle": job["vehicle"],
@@ -387,78 +419,70 @@ def complaints(connection, scope: Scope) -> dict[str, Any]:
 
 
 def _plan_runs(connection, scope: Scope, categories: set[str], day: date) -> list[dict[str, Any]]:
-    """Greedy cover plan using the day board's own replacement rule; nobody is proposed twice."""
+    """Cover plan using the day board's own shared checks (app/ops/eligibility.py); nobody is proposed twice."""
     ensure_runs(connection, day)
-    runs = [run for run in load_day_runs(connection, scope.wards, day) if _visible(run) and _in_scope(run, scope)]
+    now = elig.now_local()
+    runs = [run for run in load_day_runs(connection, scope.wards, day, scope.show_tests) if _in_scope(run, scope)]
     used: set[str] = set()
     steps = []
     for run in runs:
-        problem = run_problem(run)
+        problem = run_problem(run, now)
         if not problem or problem[0] not in categories:
             continue
-        exclude = used | ({run["assignee_id"]} if run["assignee_id"] else set())
-        pick = _replacement(connection, run, day, exclude)
         step = {
-            "run": run["id"][:8],
             "duty": run["title"],
             "kind": run["kind"],
             "ward": run["ward_name"],
+            "time": f"{_hhmm(run['start_time'])}–{_hhmm(run['end_time'])}" if run["start_time"] else None,
             "problem": problem[1],
-            "current": {"assignee": run["assignee_name"], "vehicle": run["registration"]},
+            "current": {"assignee": run["assignee_name"], "vehicle": run["registration"], "helper": run["helper_name"]},
         }
+        if problem[0] == "late":
+            step["status"] = "delayed: wait until they are absent before moving the duty"
+            steps.append(step)
+            continue
+        if problem[0] == "no_helper":
+            spare = elig.find_helper(connection, day, (run["start_time"], run["end_time"]) if run["start_time"] else None,
+                                     exclude=used, prefer=[], now=now, exclude_run=run["id"], avoid=elig.other_world(run["record_class"]))
+            pick = {"id": run["assignee_id"], "name": run["assignee_name"], "registration": run["registration"],
+                    "helper_id": spare[0], "helper_name": spare[1], "helper_borrowed": True,
+                    "reason": f"Keep the driver; add helper {spare[1]}, who is checked in and free.",
+                    "checks": ["helper is a worker", "helper checked in", "helper free in that window"]} if spare else None
+        else:
+            exclude = used | ({run["assignee_id"]} if run["assignee_id"] else set())
+            pick = _replacement(connection, run, day, exclude, now, scope.show_tests)
         if pick:
             used.add(pick["id"])
-            step["proposal"] = {"give_to": pick["name"], "vehicle": pick.get("registration"), "why": pick["reason"]}
-            step["validated"] = _validate_person(connection, pick["id"], run, day)
+            if pick.get("helper_id"):
+                used.add(pick["helper_id"])
+            step["status"] = "proposal (not applied)"
+            step["proposal"] = {
+                "give_to": pick["name"],
+                "vehicle": pick.get("registration"),
+                "helper": pick.get("helper_name"),
+                "helper_from_another_crew": bool(pick.get("helper_borrowed")),
+                "why": pick["reason"],
+            }
+            step["checks_passed"] = pick.get("checks", [])
         else:
-            role = "worker" if run["kind"] in WORKER_KINDS else "driver with a working vehicle"
+            role = "worker" if run["kind"] in WORKER_KINDS else "driver with a working vehicle and a helper"
+            step["status"] = "no valid option: keep it pending"
             step["proposal"] = None
-            step["infeasible"] = f"No checked-in {role} is free for this duty."
+            step["infeasible"] = f"No checked-in {role} passes the checks for this duty."
         steps.append(step)
     return steps
 
 
-def _validate_person(connection, person_id: str, run: dict[str, Any], day: date) -> list[str]:
-    """Re-check a proposal against current records just before it is shown."""
-    role = "worker" if run["kind"] in WORKER_KINDS else "driver"
-    row = connection.execute(
-        """
-        select profile.active, profile.on_duty,
-          exists (select 1 from public.user_roles as link join public.roles as role on role.id = link.role_id
-                  where link.user_id = profile.id and role.name = %s) as right_role,
-          exists (select 1 from public.musters as muster where muster.user_id = profile.id
-                  and muster.service_date = %s and muster.ended_at is null) as checked_in
-        from public.profiles as profile where profile.id = %s
-        """,
-        (role, day, person_id),
-    ).fetchone()
-    checks = [
-        f"{'is' if row['right_role'] else 'is NOT'} a {role}",
-        "active and on duty" if row["active"] and row["on_duty"] else "NOT active or on duty",
-        "checked in now" if row["checked_in"] else "NOT checked in",
-    ]
-    if role == "driver":
-        vehicle = connection.execute(
-            "select registration, waste_streams from public.fleet_vehicles where driver_id = %s and status = 'available' limit 1",
-            (person_id,),
-        ).fetchone()
-        needed = set(run.get("streams") or [])
-        carried = set(vehicle["waste_streams"] or []) if vehicle else set()
-        checks.append(f"vehicle {vehicle['registration']} available" if vehicle else "has NO working vehicle")
-        if vehicle and needed:
-            checks.append("carries the same waste types" if not carried or needed <= carried else "does NOT carry every waste type of the original vehicle")
-    return checks
-
-
 def absence_recovery(connection, scope: Scope) -> dict[str, Any]:
     day = _today()
-    steps = _plan_runs(connection, scope, {"absence", "handed_back", "unassigned"}, day)
+    steps = _plan_runs(connection, scope, {"absence", "handed_back", "unassigned", "no_helper", "late"}, day)
     return {
         "date": day.isoformat(),
         "scope": scope.label,
         "plan": steps,
         "covered": sum(1 for step in steps if step.get("proposal")),
-        "not_covered": sum(1 for step in steps if not step.get("proposal")),
+        "not_covered": sum(1 for step in steps if step.get("infeasible")),
+        "delayed_not_yet_absent": sum(1 for step in steps if step["problem"] and "not checked in yet" in step["problem"]),
         "how_to_apply": "Proposals only. A supervisor applies each one with 'Give to' on the Today page.",
     }
 
@@ -481,7 +505,7 @@ def breakdown_recovery(connection, scope: Scope, user: AuthenticatedUser) -> dic
         order by job.created_at
         limit 10
         """,
-        {**scope.params, "hidden": hidden_reports()},
+        {**scope.params, "hidden": elig.hidden_reports(scope.show_tests)},
     ).fetchall()
     pickups = [_job_proposal(connection, job, user) for job in affected]
     return {
@@ -509,17 +533,19 @@ def _job_proposal(connection, job: dict[str, Any], user: AuthenticatedUser) -> d
         return entry
     vehicle = suggestion.get("vehicle")
     if not vehicle or vehicle["registration"] == job["registration"]:
-        entry["infeasible"] = "No other vehicle with an on-duty driver is free."
+        entry["status"] = "no valid option: keep it pending"
+        entry["infeasible"] = next((note for note in suggestion["notes"] if note.startswith("No vehicle")), "No other vehicle passes the checks.")
         return entry
-    row = connection.execute(
-        "select status, waste_streams from public.fleet_vehicles where id = %s", (vehicle["vehicle_id"],)
-    ).fetchone()
-    streams = set(row["waste_streams"] or [])
-    entry["proposal"] = {"vehicle": vehicle["registration"], "driver": vehicle["driver_name"], "why": vehicle["reason"]}
-    entry["validated"] = [
-        "vehicle available" if row["status"] == "available" else "vehicle NOT available",
-        "carries this waste" if not job["waste_stream"] or not streams or job["waste_stream"] in streams else "does NOT carry this waste",
-    ]
+    entry["status"] = "proposal (not applied)"
+    entry["proposal"] = {
+        "vehicle": vehicle["registration"],
+        "driver": vehicle["driver_name"],
+        "helper": vehicle.get("helper_name"),
+        "helper_from_another_crew": bool(vehicle.get("helper_borrowed")),
+        "window": suggestion.get("window"),
+        "why": vehicle["reason"],
+    }
+    entry["checks_passed"] = ["driver and vehicle pass the shared checks", "carries this waste", "helper available" if vehicle.get("helper_name") else "no helper needed"]
     return entry
 
 
@@ -537,7 +563,7 @@ def reassignments(connection, scope: Scope, user: AuthenticatedUser) -> dict[str
           and ({scope.sql('complaint.gba_ward_id', allow_null=False)})
         order by job.created_at limit 8
         """,
-        {**scope.params, "hidden": hidden_reports()},
+        {**scope.params, "hidden": elig.hidden_reports(scope.show_tests)},
     ).fetchall()
     listed = {item["job"] for item in breakdown["extra_pickups"]}
     return {
@@ -567,7 +593,7 @@ def next_day(connection, scope: Scope) -> dict[str, Any]:
           and {scope.sql('duty.ward_id')}
         order by duty.start_time nulls last, duty.kind, duty.title
         """,
-        {**scope.params, "weekday": str(tomorrow.isoweekday()), "hidden": hidden_people()},
+        {**scope.params, "weekday": str(tomorrow.isoweekday()), "hidden": elig.hidden_people(scope.show_tests)},
     ).fetchall()
     plan = []
     for row in rows:
@@ -595,15 +621,36 @@ def next_day(connection, scope: Scope) -> dict[str, Any]:
             "risks": risks,
         })
     carry = complaints(connection, scope)
+    booked = connection.execute(
+        f"""
+        select job.reference, job.window_start, job.window_end, coalesce(complaint.ward_label, '') as ward,
+          worker.display_name as worker, driver.display_name as driver, vehicle.registration as vehicle
+        from public.cleanup_jobs as job
+        join public.complaints as complaint on complaint.id = job.complaint_id
+        left join public.profiles as worker on worker.id = job.worker_id
+        left join public.profiles as driver on driver.id = job.driver_id
+        left join public.fleet_vehicles as vehicle on vehicle.id = job.vehicle_id
+        where job.scheduled_for = %(day)s and job.status in ('assigned', 'needs_reassignment')
+          and complaint.record_class <> all(%(hidden)s) and ({scope.sql('complaint.gba_ward_id', allow_null=False)})
+        order by job.window_start nulls last limit 10
+        """,
+        {**scope.params, "day": tomorrow, "hidden": elig.hidden_reports(scope.show_tests)},
+    ).fetchall()
     return {
         "date": tomorrow.isoformat(),
         "weekday": DAY_NAMES[tomorrow.weekday()],
         "scope": scope.label,
         "duties": plan,
         "duties_with_risks": sum(1 for item in plan if item["risks"]),
+        "extra_cleanups_booked": [
+            {"job": row["reference"], "ward": row["ward"], "window": f"{_hhmm(row['window_start'])}–{_hhmm(row['window_end'])}" if row["window_start"] else None,
+             "worker": row["worker"], "driver": row["driver"], "vehicle": row["vehicle"]}
+            for row in booked
+        ],
         "carried_over": {
             "reports_waiting_for_review": carry["reports_waiting_for_review"],
             "cleanups": carry["cleanup_counts"],
+            "needing_reassignment_or_reschedule": carry["cleanups_needing_reassignment_or_reschedule"],
         },
         "unknown": "Tomorrow's attendance is not known until people check in.",
     }
@@ -621,7 +668,11 @@ def daily_report(connection, scope: Scope, user: AuthenticatedUser) -> dict[str,
         "duties": duty["counts"],
         "uncovered_duties": [item for item in duty["duties"] if item["problem"]],
         "attendance": people["counts"],
-        "absent_today": [person["name"] for person in people["people"] if person["scheduled_today"] and person["attendance"] == "not checked in"],
+        "absent_today": [
+            person["name"] for person in people["people"]
+            if person["scheduled_today"] and person["attendance"] in ("absent (not checked in)", "not checked in")
+        ],
+        "late_not_yet_absent": [person["name"] for person in people["people"] if person["attendance"] == "late, not checked in yet"],
         "fleet": vehicles["counts"],
         "vehicles_with_problems": [
             {"vehicle": item["vehicle"], "readiness": item["readiness"], "open_issues": item["open_issues"]}
@@ -629,4 +680,6 @@ def daily_report(connection, scope: Scope, user: AuthenticatedUser) -> dict[str,
         ],
         "reports": reports["reports_waiting_for_review"],
         "cleanups": reports["cleanup_counts"],
+        "extra_cleanups_booked_today": reports["extra_cleanups_booked_today"],
+        "cleanups_needing_reassignment_or_reschedule": reports["cleanups_needing_reassignment_or_reschedule"],
     }

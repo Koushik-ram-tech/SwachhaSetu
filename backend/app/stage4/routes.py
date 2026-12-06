@@ -133,7 +133,13 @@ def register(current_user: Any) -> None:
             else:
                 if not _staff(user):
                     raise HTTPException(status_code=403, detail="This role cannot list complaints.")
-                sql += " where true"
+                from app.ops import eligibility as elig
+                from app.workflow.routes import _privileged
+
+                with _privileged() as lookup:
+                    hidden = elig.hidden_reports(elig.sees_test_records(lookup, user))
+                sql += " where record_class <> all(%s)"
+                params.append(hidden)
             if status:
                 sql += " and status = %s"
                 params.append(status)

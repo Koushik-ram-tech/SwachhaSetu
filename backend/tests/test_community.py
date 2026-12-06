@@ -3,6 +3,7 @@
 import random
 from uuid import uuid4
 
+from tests.test_authorization import PASSWORD
 from tests.test_workflow import auth, client, jpeg, team  # noqa: F401  (team is a fixture)
 
 
@@ -22,11 +23,13 @@ def fresh_spot() -> tuple[float, float]:
 
 
 def finish(job_id: str, sup: dict, team: dict) -> None:  # noqa: F811
-    wrk, drv = auth("worker@swachhasetu.local"), auth("driver@swachhasetu.local")
+    wrk, drv = auth(team["worker_email"]), auth(team["driver_email"])
+    assert client.post(f"/jobs/{job_id}/start", headers=wrk).status_code == 200
+    job = client.get(f"/jobs/{job_id}", headers=sup).json()
+    if job["pickup_status"] == "pending":
+        assert client.post(f"/jobs/{job_id}/collected", headers=drv).status_code == 200
     done = client.post(f"/jobs/{job_id}/complete", headers=wrk, files={"photograph": ("after.jpg", jpeg((40, 160, 80)), "image/jpeg")})
     assert done.status_code == 200, done.text
-    if done.json()["pickup_status"] == "pending":
-        assert client.post(f"/jobs/{job_id}/collected", headers=drv).status_code == 200
     assert client.post(f"/jobs/{job_id}/approve", headers=sup).status_code == 200
 
 
@@ -53,7 +56,25 @@ def test_suggestion_prefers_a_vehicle_for_debris(team: dict) -> None:  # noqa: F
     body = suggestion.json()
     assert body["needs_vehicle"] is True
     assert body["worker"] is not None
-    assert body["vehicle"] is not None and body["vehicle"]["driver_id"]
+    # The crew's auto tipper does not carry debris, so it is not suggested (no contradictory "suggest but warn").
+    assert body["vehicle"] is None or body["vehicle"]["vehicle_type"] != "auto_tipper"
+    if body["vehicle"] is None:
+        assert any(note.startswith("No vehicle passes the checks") for note in body["notes"])
+
+    # A checked-in tractor that carries debris is suggested, with no helper needed.
+    admin = auth("administrator@swachhasetu.local")
+    email = f"test.tractor.{uuid4().hex[:8]}@swachhasetu.local"
+    driver = client.post("/people", headers=admin, json={"display_name": f"Test Tractor {uuid4().hex[:4]}", "email": email, "password": PASSWORD, "role": "driver"}).json()
+    tractor = client.post("/vehicles", headers=admin, json={"registration": f"TEST-R{uuid4().hex[:4]}", "vehicle_type": "tractor", "driver_id": driver["id"]}).json()
+    client.patch(f"/vehicles/{tractor['id']}", headers=admin, json={"waste_streams": ["construction_demolition", "dry"]})
+    client.post("/muster/in", headers=auth(email), json={"ppe_confirmed": True, "vehicle_ready": True})
+    try:
+        body = client.get(f"/complaints/{debris['id']}/suggestion", headers=sup).json()
+        assert body["vehicle"] and body["vehicle"]["vehicle_type"] == "tractor" and body["window"]
+        assert not any("No vehicle" in note for note in body["notes"])
+    finally:
+        client.patch(f"/vehicles/{tractor['id']}", headers=admin, json={"status": "retired"})
+        client.patch(f"/people/{driver['id']}", headers=admin, json={"active": False})
 
     small = report_with(lat + 0.002, lng, waste_stream="dry", quantity_category="small")
     assert client.get(f"/complaints/{small['id']}/suggestion", headers=sup).json()["needs_vehicle"] is False

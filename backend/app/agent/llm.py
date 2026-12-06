@@ -18,8 +18,8 @@ from app.settings import Settings
 ENDPOINT = "https://openrouter.ai/api/v1/chat/completions"
 MAX_ROUNDS = 4
 MAX_CALLS_PER_ROUND = 4
-MAX_TOOL_CHARS = 6000
-NAME_KEYS = {"name", "assignee", "driver", "helper", "worker", "give_to", "absent_today"}
+MAX_TOOL_CHARS = 9000
+NAME_KEYS = {"name", "assignee", "driver", "helper", "worker", "give_to", "absent_today", "late_not_yet_absent"}
 TOKEN = re.compile(r"Staff-(\d{2,3})")
 
 SYSTEM_PROMPT = """You are Setu AI, the operations assistant inside SwachhaSetu, an independent academic waste-management app for Bengaluru wards (not an official municipal system).
@@ -27,10 +27,12 @@ Rules:
 - Always call a tool to get current data before answering any operational question. Never answer from memory.
 - Copy numbers exactly from tool results. Do not add, subtract or estimate numbers yourself.
 - Never invent people, vehicles, attendance, completed work, GPS positions, travel times or distances. If data is missing, say so.
-- Recovery plans and reassignments are proposals. Say that a supervisor applies them in the app after checking. You cannot change anything.
+- Routine duties are generated automatically from the schedules; citizen cleanups are extra work on top. Assignments marked "confirmed" already exist. Recovery plans are proposals ("not applied"): say a supervisor applies them in the app after checking. You cannot change anything.
+- Only repeat proposals and "no valid option" results exactly as the tools give them. Never suggest a person or vehicle the tools did not propose.
+- "Late" is not "absent": do not tell the supervisor to replace a late person.
 - People appear as Staff-NN tokens. Use the tokens exactly as given.
-- Start with the date and ward scope from the tool result. Mention record references (run ids, job references, vehicle registrations) where useful.
-- Be brief: short headings and bullet points, under 250 words. Plain English."""
+- Start with the date and ward scope from the tool result. Use duty names, cleanup references (SS-…) and vehicle registrations. Do not show internal ids.
+- Be brief and complete: short headings and bullet points, under 220 words. Finish every list and table. Plain English."""
 
 
 class AgentUnavailable(Exception):
@@ -116,9 +118,24 @@ def _post(settings: Settings, messages: list[dict[str, Any]], tools: list[dict[s
         raise AgentUnavailable(f"The AI service returned an error ({response.status_code}).")
     try:
         body = response.json()
-        return body["choices"][0]["message"]
+        message = body["choices"][0]["message"]
+        message["_cut"] = body["choices"][0].get("finish_reason") == "length"
+        return message
     except (ValueError, KeyError, IndexError, TypeError) as exc:
         raise AgentUnavailable("The AI service sent an unreadable answer.") from exc
+
+
+def tidy_cut(answer: str) -> str:
+    """An answer stopped at the token limit: keep whole lines only, close bold text, and say so."""
+    lines = answer.splitlines()
+    if lines and not answer.endswith("\n"):
+        lines = lines[:-1]  # the last line is unfinished
+    while lines and (lines[-1].startswith("|") and lines[-1].count("|") < 2 or not lines[-1].strip()):
+        lines.pop()
+    text = "\n".join(lines).rstrip()
+    if text.count("**") % 2:
+        text += "**"
+    return (text + "\n\n_(Answer shortened. Ask about one part, for example one ward or one topic, for the rest.)_").strip()
 
 
 def run_agent(
@@ -146,6 +163,8 @@ def run_agent(
         calls = message.get("tool_calls") or []
         if not calls:
             answer = (message.get("content") or "").strip()
+            if message.get("_cut"):
+                answer = tidy_cut(answer)
             if not answer:
                 raise AgentUnavailable("The AI model gave an empty answer.")
             return redactor.restore(answer), used
@@ -162,6 +181,6 @@ def run_agent(
             used.append(name)
             content = redactor.redact(result)
             if len(content) > MAX_TOOL_CHARS:
-                content = content[:MAX_TOOL_CHARS] + ' …"(truncated)"'
+                content = content[:MAX_TOOL_CHARS] + ' …"(more rows not shown; ask about one ward or one topic)"'
             messages.append({"role": "tool", "tool_call_id": call.get("id", name), "name": name, "content": content})
     raise AgentUnavailable("The AI model needed too many steps.")

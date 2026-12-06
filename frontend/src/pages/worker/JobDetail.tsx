@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from "react"
 import { useParams } from "react-router-dom"
+import { useAuth } from "../../auth/useAuth.ts"
 import { apiForm, post } from "../../lib/api.ts"
+import { pileLabel, streamLabel } from "../../lib/ops.ts"
 import { day } from "../../lib/format.ts"
 import { directionsUrl } from "../../lib/maps.ts"
 import type { Job } from "../../lib/types.ts"
@@ -11,6 +13,7 @@ import { Badge, Card, ErrorNote, Field, jobTone, Loading, Modal, Notice, Page } 
 
 export function WorkerJobDetail() {
   const { id } = useParams()
+  const auth = useAuth()
   const job = useApi<Job>(`/jobs/${id}`)
   const [dialog, setDialog] = useState<"done" | "cannot" | null>(null)
   const [busy, setBusy] = useState(false)
@@ -19,15 +22,17 @@ export function WorkerJobDetail() {
   if (job.loading && !job.data) return <Loading />
   if (job.error || !job.data) return <ErrorNote message={job.error ?? "Not found."} onRetry={job.reload} />
   const item = job.data
-  const open = item.status === "assigned" || item.status === "in_progress"
+  const mine = item.worker?.id === auth.account?.id
+  const open = mine && (item.status === "assigned" || item.status === "in_progress")
+  const waitingForPickup = Boolean(item.vehicle) && item.pickup_status === "pending"
 
-  async function start() {
+  async function act(path: string, failure: string) {
     setBusy(true)
     setError(null)
     try {
-      job.setData(await post<Job>(`/jobs/${item.id}/start`))
+      job.setData(await post<Job>(path))
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not start.")
+      setError(caught instanceof Error ? caught.message : failure)
     } finally {
       setBusy(false)
     }
@@ -37,7 +42,8 @@ export function WorkerJobDetail() {
     <Page title={item.reference} subtitle={day(item.scheduled_for)} back={{ to: "/app/worker", label: "My jobs" }} actions={<Badge tone={jobTone(item.status)}>{item.status_label}</Badge>}>
       <div className="mx-auto grid w-full max-w-2xl gap-4">
         {item.review_note && item.status === "in_progress" ? <Notice tone="warn">Supervisor: “{item.review_note}”</Notice> : null}
-        {item.status === "awaiting_review" ? <Notice tone="info">Sent. Your supervisor will check the after photo.</Notice> : null}
+        {!mine ? <Notice tone="info">You are the helper on this cleanup. Load the waste with the driver; the worker sends the photo.</Notice> : null}
+        {item.status === "awaiting_review" ? <Notice tone="info">Sent. Your supervisor will check the after photo{item.vehicle ? " and the unloading record" : ""}.</Notice> : null}
         {item.status === "completed" ? <Notice tone="good">Approved. Great work!</Notice> : null}
         {item.status === "needs_reassignment" ? <Notice tone="plain">Returned to your supervisor.</Notice> : null}
 
@@ -48,12 +54,18 @@ export function WorkerJobDetail() {
               🧭 Get directions
             </a>
             {item.status === "assigned" ? (
-              <button type="button" className="btn btn-primary btn-big" onClick={() => void start()} disabled={busy}>
-                {busy ? "Starting…" : "I'm starting this cleanup"}
+              <button type="button" className="btn btn-primary btn-big" onClick={() => void act(`/jobs/${item.id}/start`, "Could not start.")} disabled={busy}>
+                {busy ? "Starting…" : item.vehicle ? "I'm at the spot: start the cleanup" : "I'm starting this cleanup"}
               </button>
             ) : null}
-            <button type="button" className="btn btn-good btn-big" onClick={() => setDialog("done")}>
-              ✓ Finished: add after photo
+            {waitingForPickup && item.status === "in_progress" ? (
+              <Notice tone="plain">
+                Clear the waste into a pile and load it with the vehicle crew. The clean-site photo can be sent once the driver confirms collection.
+                {item.driver_ready ? " The driver has confirmed they are ready." : " The driver has not confirmed arrival yet."}
+              </Notice>
+            ) : null}
+            <button type="button" className="btn btn-good btn-big" onClick={() => setDialog("done")} disabled={waitingForPickup || item.status !== "in_progress"}>
+              ✓ Finished: add clean-site photo
             </button>
             <button type="button" className="mt-1 text-sm font-bold text-muted underline" onClick={() => setDialog("cannot")}>
               I can't do this cleanup
@@ -70,9 +82,18 @@ export function WorkerJobDetail() {
             </p>
           ) : null}
           {item.description ? <p className="text-muted">Citizen said: “{item.description}”</p> : null}
+          <p className="text-sm">
+            <strong>Waste:</strong> {streamLabel(item.waste_stream)} · {pileLabel(item.quantity)}
+          </p>
+          {item.window ? (
+            <p className="text-sm">
+              <strong>Service window:</strong> {item.window} on {day(item.scheduled_for)} (a booked slot to meet the vehicle crew, not a travel estimate)
+            </p>
+          ) : null}
           {item.vehicle ? (
             <p className="text-sm text-muted">
-              Vehicle {item.vehicle.registration} ({item.driver?.name}) will collect the waste.
+              Crew: {item.worker?.name ?? "worker"} (cleaning){item.helper ? `, ${item.helper.name} (helper)` : ""}, {item.driver?.name} with {item.vehicle.registration}.{" "}
+              {item.pickup_status === "collected" ? "Waste collected." : "The vehicle loads the waste with you."}
               {item.driver?.phone ? (
                 <>
                   {" "}

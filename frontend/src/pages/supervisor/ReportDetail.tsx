@@ -232,6 +232,8 @@ function fromSuggestion(suggestion: Suggestion): Assignment {
     needsVehicle: suggestion.needs_vehicle && Boolean(suggestion.vehicle),
     driverId: suggestion.vehicle?.driver_id ?? "",
     vehicleId: suggestion.vehicle?.vehicle_id ?? "",
+    helperId: suggestion.vehicle?.helper_borrowed ? (suggestion.vehicle.helper_id ?? "") : "",
+    windowStart: suggestion.window_start ?? "",
   }
 }
 
@@ -259,10 +261,21 @@ function SuggestionCard({ suggestion, onUse, used }: { suggestion: Suggestion; o
           {suggestion.needs_vehicle
             ? suggestion.vehicle
               ? `${suggestion.vehicle.registration} with ${suggestion.vehicle.driver_name}. ${suggestion.vehicle.reason}`
-              : "Needed, but none is free."
+              : "Needed, but no vehicle passes the checks. Keep the report pending."
             : "Not needed."}{" "}
           <span className="text-muted">{suggestion.vehicle_reason}</span>
         </li>
+        {suggestion.vehicle?.helper_name ? (
+          <li>
+            <b>Helper:</b> {suggestion.vehicle.helper_name}
+            {suggestion.vehicle.helper_borrowed ? " (from another crew; confirm with them)" : ""}
+          </li>
+        ) : null}
+        {suggestion.window ? (
+          <li>
+            <b>Shared window:</b> {suggestion.window} today. <span className="text-muted">{suggestion.window_note}</span>
+          </li>
+        ) : null}
       </ul>
       {suggestion.notes.map((note) => (
         <Notice key={note} tone="warn">
@@ -274,7 +287,7 @@ function SuggestionCard({ suggestion, onUse, used }: { suggestion: Suggestion; o
 }
 
 function AcceptDialog({ report, onClose, onDone }: { report: Report; onClose: () => void; onDone: (job: Job) => void }) {
-  const [assignment, setAssignment] = useState<Assignment>({ workerId: "", needsVehicle: false, driverId: "", vehicleId: "" })
+  const [assignment, setAssignment] = useState<Assignment>({ workerId: "", needsVehicle: false, driverId: "", vehicleId: "", helperId: "", windowStart: "" })
   const suggestion = useApi<Suggestion>(`/complaints/${report.id}/suggestion`)
   const [applied, setApplied] = useState(false)
   const [touched, setTouched] = useState(false)
@@ -299,6 +312,8 @@ function AcceptDialog({ report, onClose, onDone }: { report: Report; onClose: ()
         worker_id: assignment.workerId,
         driver_id: assignment.needsVehicle ? assignment.driverId : null,
         vehicle_id: assignment.needsVehicle ? assignment.vehicleId : null,
+        helper_id: assignment.needsVehicle && assignment.helperId ? assignment.helperId : null,
+        window_start: assignment.needsVehicle && assignment.windowStart && date === todayIso() ? assignment.windowStart : null,
         scheduled_for: date,
         instructions: instructions.trim() || null,
       })

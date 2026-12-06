@@ -19,10 +19,10 @@ def spot() -> tuple[float, float]:
     return 12.90 + random.random() * 0.1, 77.50 + random.random() * 0.2
 
 
-def finish_photo(job_id: str) -> dict:
+def finish_photo(job_id: str, team: dict) -> dict:  # noqa: F811
     response = client.post(
         f"/jobs/{job_id}/complete",
-        headers=auth("worker@swachhasetu.local"),
+        headers=auth(team["worker_email"]),
         files={"photograph": ("after.jpg", jpeg((60, 170, 90)), "image/jpeg")},
     )
     assert response.status_code == 200, response.text
@@ -39,23 +39,38 @@ def accept(complaint_id: str, team: dict, vehicle: bool = False) -> dict:  # noq
 
 
 def test_approval_waits_for_the_pickup(team: dict) -> None:  # noqa: F811
-    sup, drv, cit = auth("supervisor@swachhasetu.local"), auth("driver@swachhasetu.local"), auth("citizen@swachhasetu.local")
+    """Coordinated cleanup: load together, collection before the clean-site photo, verified unloading before approval."""
+    sup, cit = auth("supervisor@swachhasetu.local"), auth("citizen@swachhasetu.local")
+    wrk, drv = auth(team["worker_email"]), auth(team["driver_email"])
     complaint = report(*spot())
     job = accept(complaint["id"], team, vehicle=True)
-    assert finish_photo(job["id"])["status"] == "awaiting_review"
+    assert job["window"] and job["helper"]["id"] == team["helper"] and job["needs_transport"]
+    assert job["id"] in [row["id"] for row in client.get("/jobs", headers=auth(team["helper_email"])).json()], "the helper sees the cleanup"
 
-    early = client.post(f"/jobs/{job['id']}/approve", headers=sup)
-    assert early.status_code == 409
-    assert "not collected" in early.json()["detail"]
+    # The driver cannot load before the worker is at the spot; the photo cannot come before collection.
+    assert client.post(f"/jobs/{job['id']}/collected", headers=drv).status_code == 409
+    assert client.post(f"/jobs/{job['id']}/ready", headers=drv).json()["driver_ready"] is True
+    assert client.post(f"/jobs/{job['id']}/start", headers=wrk).json()["status"] == "in_progress"
+    early_photo = client.post(f"/jobs/{job['id']}/complete", headers=wrk, files={"photograph": ("a.jpg", jpeg(), "image/jpeg")})
+    assert early_photo.status_code == 409 and "waiting for the vehicle" in early_photo.json()["detail"]
+    assert client.post(f"/jobs/{job['id']}/collected", headers=drv).json()["pickup_status"] == "collected"
+    assert finish_photo(job["id"], team)["status"] == "awaiting_review"
     assert client.get(f"/complaints/{complaint['id']}", headers=cit).json()["status"] == "cleanup_task_created"
 
-    # The database refuses the same shortcut from any other path.
+    # The database refuses a completed status without the full chain from any other path.
     with psycopg.connect(get_settings().database_url) as connection:
         with pytest.raises(psycopg.errors.CheckViolation):
-            connection.execute("update public.cleanup_jobs set status = 'completed' where id = %s", (job["id"],))
+            connection.execute("update public.cleanup_jobs set status = 'completed', pickup_status = 'pending' where id = %s", (job["id"],))
 
-    assert client.post(f"/jobs/{job['id']}/collected", headers=drv).json()["pickup_status"] == "collected"
-    assert client.post(f"/jobs/{job['id']}/unload", headers=drv, json={"note": "Ward transfer point"}).status_code == 200
+    # A hand-written unloading place waits for the supervisor's verification.
+    assert client.post(f"/jobs/{job['id']}/approve", headers=sup).status_code == 409
+    assert client.post(f"/jobs/{job['id']}/unload", headers=drv, json={"note": "Ward transfer point", "stream": "mixed"}).json()["verification"] == "pending"
+    unverified = client.post(f"/jobs/{job['id']}/approve", headers=sup)
+    assert unverified.status_code == 409 and "Verify" in unverified.json()["detail"]
+    assert client.post(f"/jobs/{job['id']}/unload/verify", headers=drv, json={"accept": True}).status_code == 403
+    assert client.post(f"/jobs/{job['id']}/unload/verify", headers=sup, json={"accept": True}).json()["verification"] == "verified"
+    seen = client.get(f"/jobs/{job['id']}", headers=sup).json()
+    assert seen["unloading"]["verification"] == "verified" and seen["unloading"]["driver"] and seen["unloading"]["at"]
     assert client.post(f"/jobs/{job['id']}/approve", headers=sup).json()["status"] == "completed"
     assert client.get(f"/complaints/{complaint['id']}", headers=cit).json()["status"] == "resolved"
 
@@ -85,7 +100,7 @@ def test_closing_a_report_shows_the_reason(team: dict) -> None:  # noqa: F811
 
 
 def test_worker_refusal_then_reassignment(team: dict) -> None:  # noqa: F811
-    sup, wrk = auth("supervisor@swachhasetu.local"), auth("worker@swachhasetu.local")
+    sup, wrk = auth("supervisor@swachhasetu.local"), auth(team["worker_email"])
     complaint = report(*spot())
     job = accept(complaint["id"], team)
     refused = client.post(f"/jobs/{job['id']}/cannot-complete", headers=wrk, json={"note": "Gate is locked"})
@@ -95,19 +110,19 @@ def test_worker_refusal_then_reassignment(team: dict) -> None:  # noqa: F811
     assert seen["worker_note"] == "Gate is locked"
     moved = client.patch(f"/jobs/{job['id']}", headers=sup, json={"worker_id": team["worker"], "instructions": "Gate opens at 9"}).json()
     assert moved["status"] == "assigned" and moved["instructions"] == "Gate opens at 9"
-    finish_photo(job["id"])
+    finish_photo(job["id"], team)
     assert client.post(f"/jobs/{job['id']}/approve", headers=sup).json()["status"] == "completed"
 
 
 def test_send_back_then_approve(team: dict) -> None:  # noqa: F811
-    sup, wrk = auth("supervisor@swachhasetu.local"), auth("worker@swachhasetu.local")
+    sup, wrk = auth("supervisor@swachhasetu.local"), auth(team["worker_email"])
     complaint = report(*spot())
     job = accept(complaint["id"], team)
-    finish_photo(job["id"])
+    finish_photo(job["id"], team)
     back = client.post(f"/jobs/{job['id']}/send-back", headers=sup, json={"note": "Bags left behind the wall"}).json()
     assert back["status"] == "in_progress"
     assert client.get(f"/jobs/{job['id']}", headers=wrk).json()["review_note"] == "Bags left behind the wall"
-    finish_photo(job["id"])
+    finish_photo(job["id"], team)
     assert client.post(f"/jobs/{job['id']}/approve", headers=sup).json()["status"] == "completed"
 
 

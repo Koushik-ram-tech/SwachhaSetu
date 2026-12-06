@@ -299,3 +299,24 @@ This implements `docs/BENGALURU_REAL_OPERATIONAL_MODEL.md`. A first pass was wri
   - An answer given without looking at data is discarded. If OpenRouter is unavailable, the deterministic standard report is returned instead.
   - Quick actions always use the deterministic reports. Plans are proposals; changes go through the existing screens.
 - **Verified.** Backend 88 passed, including 9 in `tests/test_agent.py`. Vitest 4 passed. Playwright 8 passed.
+
+## D46. Automatic daily work, coordinated cleanups and shared eligibility (7 December 2026)
+
+- **Daily work.** Routine runs are created from active schedules for the Asia/Kolkata date by a background loop every 10 minutes. Every read path also creates them. Generation is idempotent and keeps finished runs. Helpers on a vehicle see its runs (`duty_runs.helper_id`).
+- **Shared eligibility** (`backend/app/ops/eligibility.py`). One rule set serves complaint assignment, routine cover, the day board and Setu AI. It checks:
+  - role, active status and attendance;
+  - safety answers before work;
+  - vehicle status, readiness and waste types;
+  - pushcart size;
+  - the helper that auto tippers and compactors need;
+  - overlapping timed work.
+  Confirmations are checked again; nothing infeasible is saved, and the work stays pending. A helper from another crew can only be proposed conditionally. Test/development work and demonstration/operational work never borrow each other's people.
+- **Coordinated cleanups.** A transport cleanup books the worker, driver, vehicle and helper into one 90-minute window. The default is the earliest free slot between 06:00 and 18:00, a planning assumption, not a travel estimate.
+  - The driver loads only after the worker has started at the spot.
+  - The clean-site photo is accepted only after collection.
+  - Approval needs the photo, the collection and a verified unloading.
+  - Worker-only cleanups stay simple.
+- **Unloading.** Mixed or unconfirmed waste needs a facility that takes both wet and dry. The driver confirms the type. A hand-written place stays `pending` until a supervisor verifies it. Completed jobs keep their records.
+- **Attendance.** The states are not yet due, late (within 60 minutes of reporting time), absent, on duty and ended. Check-in answers have no defaults. A missing safety answer blocks work and can be corrected. `DEMO_CLOCK` sets a labelled local time of day; it is ignored unless Supabase is on localhost.
+- **Record classes.** Test records are hidden from operational and demonstration accounts and from administrators' dashboards. Development and test accounts still see them. Setu AI uses the same rule.
+- **Setu AI.** Tools add the generated daily work, booked cleanups with crew and window, delayed crews, cleanups needing reassignment, and unloading to verify. Proposals are marked "not applied"; with no valid crew the result says so. Cut-off answers are trimmed to whole lines and flagged. The footer names topics, not tool ids.

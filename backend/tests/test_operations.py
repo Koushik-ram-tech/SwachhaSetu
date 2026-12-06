@@ -10,7 +10,7 @@ import pytest
 
 from app.settings import get_settings
 from tests.test_authorization import PASSWORD
-from tests.test_workflow import auth, client, jpeg, report, team  # noqa: F401  (team is a fixture)
+from tests.test_workflow import auth, check_in, client, jpeg, report, team  # noqa: F401  (team is a fixture)
 
 EJIPURA = (12.9452, 77.6274)  # South corporation, ward 26 Ejipura in the OSM snapshot
 OUTSIDE = (12.81, 77.41)  # inside the service box, outside every GBA ward
@@ -99,7 +99,7 @@ def test_reference_figures_are_labelled_with_source_and_date() -> None:
 
 def test_routine_day_absence_and_reassignment(team: dict) -> None:  # noqa: F811
     admin, sup = auth("administrator@swachhasetu.local"), auth("supervisor@swachhasetu.local")
-    wrk = auth("worker@swachhasetu.local")
+    wrk = auth(team["worker_email"])
     ejipura = _ward_id("Ejipura")
 
     # A new pourakarmika who will not turn up today.
@@ -113,7 +113,7 @@ def test_routine_day_absence_and_reassignment(team: dict) -> None:  # noqa: F811
         "/routine-duties",
         headers=admin,
         json={"kind": "sweeping", "title": f"Test sweep beat {uuid4().hex[:4]}", "ward_id": ejipura, "worker_id": absent["id"],
-              "street_notes": "Test street", "start_time": "06:00", "end_time": "14:00", "mustering_point_id": point["id"]},
+              "street_notes": "Test street", "start_time": "00:00", "end_time": "23:30", "mustering_point_id": point["id"]},
     )
     assert duty.status_code == 201, duty.text
     # A sweeping duty must have a worker.
@@ -166,7 +166,8 @@ def point_name(point: dict) -> str:
 
 
 def test_unloading_must_suit_the_waste(team: dict) -> None:  # noqa: F811
-    admin, sup, drv = auth("administrator@swachhasetu.local"), auth("supervisor@swachhasetu.local"), auth("driver@swachhasetu.local")
+    admin, sup, drv = auth("administrator@swachhasetu.local"), auth("supervisor@swachhasetu.local"), auth(team["driver_email"])
+    check_in(team["worker_email"])
     wet_only = client.post("/facilities", headers=admin, json={"name": f"Test wet plant {uuid4().hex[:4]}", "facility_type": "plant", "streams": ["wet"]}).json()
     complaint = client.post(
         "/complaints",
@@ -177,16 +178,21 @@ def test_unloading_must_suit_the_waste(team: dict) -> None:  # noqa: F811
     ).json()
     job = client.post(f"/complaints/{complaint['id']}/accept", headers=sup,
                       json={"worker_id": team["worker"], "driver_id": team["driver"], "vehicle_id": team["vehicle"]}).json()
+    assert job["needs_transport"] and job["window"], job
     assert client.post(f"/jobs/{job['id']}/unload", headers=drv, json={"note": "Too early"}).status_code == 409
-    client.post(f"/jobs/{job['id']}/collected", headers=drv)
+    assert client.post(f"/jobs/{job['id']}/start", headers=auth(team["worker_email"])).status_code == 200
+    assert client.post(f"/jobs/{job['id']}/collected", headers=drv).json()["pickup_status"] == "collected"
     assert client.post(f"/jobs/{job['id']}/unload", headers=drv, json={"facility_id": wet_only["id"]}).status_code == 422
     # Only the job's driver records the unloading.
-    assert client.post(f"/jobs/{job['id']}/unload", headers=auth("worker@swachhasetu.local"), json={"note": "Ward transfer point"}).status_code == 404
-    assert client.post(f"/jobs/{job['id']}/unload", headers=drv, json={"note": "Ward transfer point"}).status_code == 200
+    assert client.post(f"/jobs/{job['id']}/unload", headers=auth(team["worker_email"]), json={"note": "Ward transfer point"}).status_code == 404
+    manual = client.post(f"/jobs/{job['id']}/unload", headers=drv, json={"note": "Ward transfer point"})
+    assert manual.status_code == 200 and manual.json()["verification"] == "pending"
+    day = client.get("/supervisor/day", headers=sup).json()
+    assert job["id"] in [row["job_id"] for row in day["unloads_to_verify"]]
 
 
 def test_live_location_needs_duty_and_stays_private(team: dict) -> None:  # noqa: F811
-    drv, sup = auth("driver@swachhasetu.local"), auth("supervisor@swachhasetu.local")
+    drv, sup = auth(team["driver_email"]), auth("supervisor@swachhasetu.local")
     fix = {"latitude": EJIPURA[0], "longitude": EJIPURA[1], "accuracy_m": 12}  # test-only coordinates
     client.post("/muster/out", headers=drv)
     _back_on_duty(team["driver"])
@@ -209,7 +215,7 @@ def test_live_location_needs_duty_and_stays_private(team: dict) -> None:  # noqa
         assert client.get("/fleet/locations", headers=auth("citizen@swachhasetu.local")).status_code == 403
         assert team["vehicle"] not in [row["vehicle_id"] for row in client.get("/fleet/locations", headers=auth("supervisor.b@swachhasetu.local")).json()]
         # Only drivers send positions.
-        assert client.post("/driver/location", headers=auth("worker@swachhasetu.local"), json=fix).status_code == 403
+        assert client.post("/driver/location", headers=auth(team["worker_email"]), json=fix).status_code == 403
 
         # Stopping erases the position.
         client.post("/driver/tracking", headers=drv, json={"enabled": False})
@@ -226,9 +232,10 @@ def test_live_location_needs_duty_and_stays_private(team: dict) -> None:  # noqa
 
 
 def test_breakdown_stops_sharing_and_returns_pickups(team: dict) -> None:  # noqa: F811
-    drv, sup = auth("driver@swachhasetu.local"), auth("supervisor@swachhasetu.local")
+    drv, sup = auth(team["driver_email"]), auth("supervisor@swachhasetu.local")
     _back_on_duty(team["driver"])
-    client.post("/muster/in", headers=drv, json={"vehicle_ready": True, "helper_present": True})
+    check_in(team["worker_email"])
+    client.post("/muster/in", headers=drv, json={"ppe_confirmed": True, "vehicle_ready": True, "helper_present": True})
     client.post("/driver/tracking", headers=drv, json={"enabled": True})
     job = client.post(f"/complaints/{report(*EJIPURA)['id']}/accept", headers=sup,
                       json={"worker_id": team["worker"], "driver_id": team["driver"], "vehicle_id": team["vehicle"]}).json()

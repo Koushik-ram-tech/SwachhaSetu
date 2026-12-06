@@ -34,21 +34,28 @@ def _header(title: str, data: dict[str, Any]) -> list[str]:
 def _duty_line(item: dict[str, Any]) -> str:
     who = item.get("assignee") or "no one"
     vehicle = f", {item['vehicle']}" if item.get("vehicle") else ""
+    helper = f" + helper {item['helper']}" if item.get("helper") else ""
     time = f", {item['time']}" if item.get("time") else ""
-    return f"- {item['duty']} ({item.get('ward') or 'no ward'}{time}): {who}{vehicle} · {item['status']} · run {item['run']}"
+    return f"- {item['duty']} ({item.get('ward') or 'no ward'}{time}): {who}{helper}{vehicle} · {item['status']} · {item.get('attendance', '')}"
 
 
 def _plan_lines(steps: list[dict[str, Any]]) -> list[str]:
     lines = []
     for step in steps:
-        lines.append(f"- **{step['duty']}** ({step.get('ward') or 'no ward'}, run {step['run']}): {step['problem']}.")
+        time = f", {step['time']}" if step.get("time") else ""
+        lines.append(f"- **{step['duty']}** ({step.get('ward') or 'no ward'}{time}): {step['problem']}.")
         if step.get("proposal"):
             proposal = step["proposal"]
             vehicle = f" with {proposal['vehicle']}" if proposal.get("vehicle") else ""
-            lines.append(f"  - Proposed: give to **{proposal['give_to']}**{vehicle}. {proposal['why']}")
-            lines.append(f"  - Checked now: {', '.join(step.get('validated') or [])}.")
+            helper = ""
+            if proposal.get("helper"):
+                helper = f" and helper {proposal['helper']}" + (" (from another crew, if they agree)" if proposal.get("helper_from_another_crew") else "")
+            lines.append(f"  - Proposed (not applied): give to **{proposal['give_to']}**{vehicle}{helper}. {proposal['why']}")
+            lines.append(f"  - Checked now: {', '.join(step.get('checks_passed') or [])}.")
+        elif step.get("infeasible"):
+            lines.append(f"  - No valid option, keep it pending: {step.get('infeasible')}")
         else:
-            lines.append(f"  - Not possible now: {step.get('infeasible')}")
+            lines.append(f"  - {step.get('status', '').capitalize()}.")
     return lines
 
 
@@ -58,10 +65,26 @@ def _pickup_lines(items: list[dict[str, Any]]) -> list[str]:
         lines.append(f"- **{item['job']}** ({item.get('ward') or 'no ward'}, {item.get('waste') or 'waste type not given'}), now on {item.get('current_vehicle') or 'no vehicle'}.")
         if item.get("proposal"):
             proposal = item["proposal"]
-            lines.append(f"  - Proposed: {proposal['vehicle']} with {proposal['driver']}. {proposal['why']}")
-            lines.append(f"  - Checked now: {', '.join(item.get('validated') or [])}.")
+            helper = f" and helper {proposal['helper']}" if proposal.get("helper") else ""
+            window = f", window {proposal['window']}" if proposal.get("window") else ""
+            lines.append(f"  - Proposed (not applied): {proposal['vehicle']} with {proposal['driver']}{helper}{window}. {proposal['why']}")
+            lines.append(f"  - Checked now: {', '.join(item.get('checks_passed') or [])}.")
         else:
-            lines.append(f"  - Not possible now: {item.get('infeasible')}")
+            lines.append(f"  - No valid option, keep it pending: {item.get('infeasible')}")
+    return lines
+
+
+def _booked_lines(booked: list[dict[str, Any]], alerts: list[dict[str, Any]]) -> list[str]:
+    lines = []
+    if booked:
+        lines += ["", "## Extra cleanups booked today (confirmed)"] + [
+            f"- {item['window']} · {item['job']} ({item['ward']}): worker {item['worker'] or '—'}"
+            f"{', driver ' + item['driver'] if item['driver'] else ''}{', helper ' + item['helper'] if item['helper'] else ''}"
+            f"{', ' + item['vehicle'] if item['vehicle'] else ''} · {item['stage']}"
+            for item in booked
+        ]
+    if alerts:
+        lines += ["", "## Cleanups to reassign or reschedule"] + [f"- {item['job']}: {item['reason']}" for item in alerts]
     return lines
 
 
@@ -75,14 +98,17 @@ def render(kind: str, data: dict[str, Any]) -> str:
             _line("Scheduled", duties["total"]), _line("Done", duties["done"]), _line("In progress", duties["in_progress"]),
             _line("Not started", duties["not_started"]), _line("Handed back", duties["handed_back"]), _line("Need cover", duties["uncovered"]),
         ]
-        out += [f"  - {item['duty']}: {item['problem']} (run {item['run']})" for item in data["uncovered_duties"]]
+        out += [_line("Crew late, not yet absent", duties["crew_late"]), _line("Not yet due", duties["not_yet_due"])]
+        out += [f"  - {item['duty']}: {item['problem']}" for item in data["uncovered_duties"]]
         out += [
             "", "## Attendance",
             _line("Staff scheduled today", people["scheduled_today"]), _line("Checked in", people["checked_in"]),
-            _line("Scheduled but not checked in", people["scheduled_not_checked_in"]),
+            _line("Absent", people["absent"]), _line("Late", people["late"]), _line("Not yet due", people["not_yet_due"]),
         ]
         if data["absent_today"]:
-            out.append(f"  - Not checked in: {', '.join(data['absent_today'])}")
+            out.append(f"  - Absent: {', '.join(data['absent_today'])}")
+        if data["late_not_yet_absent"]:
+            out.append(f"  - Late: {', '.join(data['late_not_yet_absent'])}")
         out += [
             "", "## Vehicles",
             _line("Vehicles", fleet["vehicles"]), _line("Ready", fleet["ready"]), _line("Under repair", fleet["under_repair"]),
@@ -96,13 +122,16 @@ def render(kind: str, data: dict[str, Any]) -> str:
             _line("New reports to review", reports["new"]), _line("Waiting for the citizen", reports["waiting_for_citizen"]),
             _line("Cleanups needing a new assignee", cleanups["needs_new_assignee"]), _line("Not started", cleanups["cleanup_not_started"]),
             _line("In progress", cleanups["cleanup_in_progress"]), _line("Waiting for pickup", cleanups["waiting_for_pickup"]),
-            _line("Collected, unloading not recorded", cleanups["collected_not_unloaded"]), _line("Waiting for approval", cleanups["waiting_for_approval"]),
+            _line("Collected, unloading not recorded", cleanups["collected_not_unloaded"]),
+            _line("Unloading to verify", cleanups["unloading_to_verify"]), _line("Waiting for approval", cleanups["waiting_for_approval"]),
         ]
+        out += _booked_lines(data["extra_cleanups_booked_today"], data["cleanups_needing_reassignment_or_reschedule"])
     elif kind == "duties":
         counts = data["counts"]
         out += [
             _line("Scheduled", counts["total"]), _line("Done", counts["done"]), _line("In progress", counts["in_progress"]),
-            _line("Not started", counts["not_started"]), _line("Handed back", counts["handed_back"]), _line("Need cover", counts["uncovered"]), "",
+            _line("Not started", counts["not_started"]), _line("Handed back", counts["handed_back"]), _line("Need cover", counts["uncovered"]),
+            _line("Crew late, not yet absent", counts["crew_late"]), _line("Not yet due", counts["not_yet_due"]), "",
         ]
         for label, test in (
             ("Need cover", lambda item: item["problem"]),
@@ -119,7 +148,8 @@ def render(kind: str, data: dict[str, Any]) -> str:
         counts = data["counts"]
         out += [
             _line("Staff in scope", counts["staff_in_scope"]), _line("Scheduled today", counts["scheduled_today"]),
-            _line("Checked in", counts["checked_in"]), _line("Scheduled but not checked in", counts["scheduled_not_checked_in"]),
+            _line("Checked in", counts["checked_in"]), _line("Absent", counts["absent"]), _line("Late", counts["late"]),
+            _line("Not yet due", counts["not_yet_due"]),
             _line("Ended duty", counts["ended_duty"]), _line("Checked in with no work left", counts["available_with_no_work_left"]), "",
             "| Name | Job | Attendance | Routine left | Extra jobs |", "|---|---|---|---|---|",
         ]
@@ -152,8 +182,10 @@ def render(kind: str, data: dict[str, Any]) -> str:
             "## Cleanups by stage",
             _line("Need a new assignee", counts["needs_new_assignee"]), _line("Not started", counts["cleanup_not_started"]),
             _line("In progress", counts["cleanup_in_progress"]), _line("Waiting for pickup", counts["waiting_for_pickup"]),
-            _line("Collected, unloading not recorded", counts["collected_not_unloaded"]), _line("Waiting for approval", counts["waiting_for_approval"]),
+            _line("Collected, unloading not recorded", counts["collected_not_unloaded"]),
+            _line("Unloading to verify", counts["unloading_to_verify"]), _line("Waiting for approval", counts["waiting_for_approval"]),
         ]
+        out += _booked_lines(data["extra_cleanups_booked_today"], data["cleanups_needing_reassignment_or_reschedule"])
         if data["oldest_waiting_reports"]:
             out += ["", "## Oldest reports waiting"] + [
                 f"- {item['reference']} · {item['ward']} · {item['waste'] or 'type not given'} · {item['status']} · waiting {item['waiting']}"
@@ -162,7 +194,7 @@ def render(kind: str, data: dict[str, Any]) -> str:
         labels = {
             "needs_new_assignee": "Need a new assignee", "cleanup_not_started": "Not started", "cleanup_in_progress": "In progress",
             "waiting_for_pickup": "Waiting for pickup", "collected_not_unloaded": "Collected, unloading not recorded",
-            "waiting_for_approval": "Waiting for approval",
+            "unloading_to_verify": "Unloading to verify", "waiting_for_approval": "Waiting for approval",
         }
         for key, items in data["bottlenecks"].items():
             out += ["", f"## {labels[key]}"] + [
@@ -186,12 +218,19 @@ def render(kind: str, data: dict[str, Any]) -> str:
         for item in data["duties"]:
             risk = f" · ⚠ {'; '.join(item['risks'])}" if item["risks"] else ""
             out.append(f"- {item['time'] or 'no time set'} · {item['duty']} ({item['ward'] or 'no ward'}): {item['assignee'] or 'no one'}{', ' + item['vehicle'] if item['vehicle'] else ''}{risk}")
+        if data["extra_cleanups_booked"]:
+            out += ["", "## Extra cleanups booked"] + [
+                f"- {item['window'] or 'no window'} · {item['job']} ({item['ward']}): {item['worker'] or 'no worker'}"
+                f"{', ' + item['driver'] + ' with ' + item['vehicle'] if item['driver'] and item['vehicle'] else ''}"
+                for item in data["extra_cleanups_booked"]
+            ]
         carried = data["carried_over"]
         out += [
             "", "## Carried over",
             _line("Reports waiting for review", carried["reports_waiting_for_review"]["new"]),
             _line("Cleanups needing a new assignee", carried["cleanups"]["needs_new_assignee"]),
             _line("Cleanups not finished", carried["cleanups"]["cleanup_not_started"] + carried["cleanups"]["cleanup_in_progress"]),
+            _line("Cleanups to reassign or reschedule", len(carried["needing_reassignment_or_reschedule"])),
             "", data["unknown"],
         ]
     return "\n".join(out).rstrip() + "\n"

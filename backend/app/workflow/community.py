@@ -247,29 +247,23 @@ def public_map(days: int = Query(default=90, ge=7, le=365)) -> dict[str, Any]:
 
 
 def _needs_vehicle(stream: str | None, size: str | None) -> tuple[bool, str]:
-    if stream == "construction_demolition":
-        return True, "Construction debris is heavy, so it needs a vehicle."
-    if size == "large":
-        return True, "The citizen marked this as a large pile."
-    if size == "small":
-        return False, "A small pile can be cleared by the worker alone."
-    if size == "medium":
-        return True, "A medium pile usually needs to be taken away."
-    return False, "No size was given, so no vehicle is suggested. Add one if the photo shows a big pile."
+    from app.ops.eligibility import needs_transport
+
+    return needs_transport(stream, size)
 
 
 @router.get("/complaints/{complaint_id}/suggestion")
 def suggest_assignment(complaint_id: UUID, user: AuthenticatedUser = Depends(require_manager)) -> dict[str, Any]:
-    """Suggest a worker, and a driver with a suitable vehicle when one is needed.
-
-    Workers are ranked by today's open jobs and how close their other open jobs are.
-    Vehicles are ranked by how well their type suits the waste, then by the driver's pending pickups.
-    A supervisor always makes the final choice.
+    """Suggest a whole crew that passes the shared checks: worker, and when transport is needed a driver,
+    vehicle, helper and a common service window. Infeasible people and vehicles are never suggested.
+    A supervisor always makes the final choice, and it is checked again when they confirm.
     """
+    from app.ops import eligibility as elig
+    from app.ops.routes import ensure_runs
 
     with _as(user) as connection:
         report = connection.execute(
-            "select id, latitude, longitude, waste_stream, quantity_category, gba_ward_id::text as ward_id from public.complaints where id = %s",
+            "select id, latitude, longitude, waste_stream, quantity_category, record_class, gba_ward_id::text as ward_id from public.complaints where id = %s",
             (str(complaint_id),),
         ).fetchone()
     if not report:
@@ -278,21 +272,23 @@ def suggest_assignment(complaint_id: UUID, user: AuthenticatedUser = Depends(req
     stream, size, ward = report["waste_stream"], report["quantity_category"], report["ward_id"]
     needs_vehicle, vehicle_reason = _needs_vehicle(stream, size)
     today = _today()
+    notes: list[str] = []
     with _privileged() as connection:
+        ensure_runs(connection, today)
+        hidden = elig.other_world(report["record_class"])
         workers = connection.execute(
             """
             select profile.id::text, profile.display_name, detail.designation, detail.home_ward_id::text as home_ward_id,
-              exists (select 1 from public.musters as muster
-                      where muster.user_id = profile.id and muster.service_date = %s and muster.ended_at is null) as checked_in,
               (select count(*) from public.duty_runs as run
-                where run.assignee_id = profile.id and run.service_date = %s and run.status in ('scheduled', 'in_progress')) as routine_left
+                where (run.assignee_id = profile.id or run.helper_id = profile.id) and run.service_date = %s
+                  and run.status in ('scheduled', 'in_progress')) as routine_left
             from public.profiles as profile
             join public.user_roles as link on link.user_id = profile.id
             join public.roles as role on role.id = link.role_id
             left join public.staff_details as detail on detail.user_id = profile.id
-            where role.name = 'worker' and profile.active and profile.on_duty
+            where role.name = 'worker' and profile.active and profile.on_duty and profile.record_class <> all(%s)
             """,
-            (today, today),
+            (today, hidden),
         ).fetchall()
         open_jobs = connection.execute(
             """
@@ -304,112 +300,135 @@ def suggest_assignment(complaint_id: UUID, user: AuthenticatedUser = Depends(req
             """
             select vehicle.id::text, vehicle.registration, vehicle.vehicle_type, vehicle.driver_id::text, profile.display_name,
               vehicle.waste_streams, vehicle.home_ward_id::text as home_ward_id,
-              exists (select 1 from public.musters as muster
-                      where muster.user_id = profile.id and muster.service_date = %s and muster.ended_at is null
-                        and coalesce(muster.vehicle_ready, true)) as ready,
               loc.latitude as live_lat, loc.longitude as live_lng, loc.recorded_at as live_at, loc.sharing
             from public.fleet_vehicles as vehicle
             join public.profiles as profile on profile.id = vehicle.driver_id
             left join public.vehicle_locations as loc on loc.vehicle_id = vehicle.id
-            where vehicle.status = 'available' and profile.active and profile.on_duty
+            where vehicle.status = 'available' and profile.active and profile.on_duty and vehicle.record_class <> all(%s)
             """,
-            (today,),
+            (hidden,),
         ).fetchall()
 
-    notes: list[str] = []
-    if stream == "special_care":
-        notes.append("The citizen marked this as possibly hazardous. Check the photo and send a worker with safety gear.")
-    if stream == "sanitary":
-        notes.append("Sanitary waste. Make sure the worker has gloves and a mask.")
+        if stream == "special_care":
+            notes.append("The citizen marked this as possibly hazardous. Check the photo and send a worker with safety gear.")
+        if stream == "sanitary":
+            notes.append("Sanitary waste. Make sure the worker has gloves and a mask.")
+        if stream in (None, "uncertain"):
+            notes.append("The waste type is not confirmed, so it is treated as mixed wet and dry waste.")
 
-    # Workers: checked in today, same ward, suitable designation, little routine work left,
-    # few open cleanups, other work close by. Distance only ranks; it is never shown as a road distance.
-    def worker_score(person: dict[str, Any]) -> tuple[float, list[str]]:
-        mine = [job for job in open_jobs if job["worker_id"] == person["id"]]
-        nearest = min((_distance_m(here, (job["latitude"], job["longitude"])) for job in mine), default=None)
-        wanted = ("collection_helper", "pourakarmika") if needs_vehicle else ("pourakarmika", "collection_helper")
-        designation = person["designation"]
-        score = 0.0 if person["checked_in"] else 5000
-        score += 0 if (ward and person["home_ward_id"] == ward) else 800
-        score += 0 if designation in (None, wanted[0]) else 300
-        score += len(mine) * 2000 + int(person["routine_left"]) * 700
-        score += 0 if (nearest is not None and nearest < 2000) else 400
-        parts = ["checked in today" if person["checked_in"] else "not checked in yet"]
-        if ward and person["home_ward_id"] == ward:
-            parts.append("works in this ward")
-        if designation:
-            parts.append(designation.replace("_", " "))
-        parts.append(f"{len(mine)} open cleanup{'s' if len(mine) != 1 else ''}")
-        if int(person["routine_left"]):
-            parts.append(f"{person['routine_left']} routine dut{'ies' if int(person['routine_left']) != 1 else 'y'} left today")
-        if nearest is not None and nearest < 2000:
-            parts.append("has other work nearby")
-        return score, parts
+        # Workers who pass the shared checks, ranked by ward, designation, workload and nearby work.
+        # Distance only ranks; it is never shown as a road distance.
+        def worker_score(person: dict[str, Any], check: elig.Check) -> tuple[float, list[str]]:
+            mine = [job for job in open_jobs if job["worker_id"] == person["id"]]
+            nearest = min((_distance_m(here, (job["latitude"], job["longitude"])) for job in mine), default=None)
+            wanted = ("collection_helper", "pourakarmika") if needs_vehicle else ("pourakarmika", "collection_helper")
+            designation = person["designation"]
+            checked_in = check.info.get("attendance") == "on_duty"
+            score = 0.0 if checked_in else 5000
+            score += 0 if (ward and person["home_ward_id"] == ward) else 800
+            score += 0 if designation in (None, wanted[0]) else 300
+            score += len(mine) * 2000 + int(person["routine_left"]) * 700
+            score += 0 if (nearest is not None and nearest < 2000) else 400
+            parts = ["checked in today" if checked_in else elig.ATTENDANCE_TEXT.get(check.info.get("attendance"), "not checked in yet")]
+            if ward and person["home_ward_id"] == ward:
+                parts.append("works in this ward")
+            if designation:
+                parts.append(designation.replace("_", " "))
+            parts.append(f"{len(mine)} open cleanup{'s' if len(mine) != 1 else ''}")
+            if int(person["routine_left"]):
+                parts.append(f"{person['routine_left']} routine dut{'ies' if int(person['routine_left']) != 1 else 'y'} left today")
+            if nearest is not None and nearest < 2000:
+                parts.append("has other work nearby")
+            return score, parts
 
-    worker_choice = None
-    ranked_workers = sorted(((worker_score(person), person) for person in workers), key=lambda item: item[0][0])
-    if ranked_workers:
-        (_, parts), person = ranked_workers[0]
-        worker_choice = {"id": person["id"], "name": person["display_name"], "reason": "; ".join(parts).capitalize() + "."}
-    else:
-        notes.append("No worker is on duty right now.")
-
-    vehicle_choice = None
-    if needs_vehicle:
-        preference = VEHICLE_PREFERENCE.get(stream or "uncertain", VEHICLE_PREFERENCE["uncertain"])
-        now = datetime.now(timezone.utc)
-
-        def fresh(vehicle: dict[str, Any]) -> bool:
-            return bool(vehicle["sharing"] and vehicle["live_at"] and (now - vehicle["live_at"]).total_seconds() < 120)
-
-        def carries(vehicle: dict[str, Any]) -> bool:
-            streams = list(vehicle["waste_streams"] or [])
-            return not streams or not stream or stream in streams
-
-        def vehicle_key(vehicle: dict[str, Any]) -> tuple:
-            pending = sum(1 for job in open_jobs if job["driver_id"] == vehicle["driver_id"] and job["pickup_status"] == "pending")
-            distance = _distance_m(here, (vehicle["live_lat"], vehicle["live_lng"])) if fresh(vehicle) else 50_000
-            return (
-                0 if carries(vehicle) else 1,
-                preference.index(vehicle["vehicle_type"]) if vehicle["vehicle_type"] in preference else len(preference),
-                0 if vehicle["ready"] else 1,
-                0 if (ward and vehicle["home_ward_id"] == ward) else 1,
-                pending,
-                distance,
-            )
-
-        ranked = sorted(vehicles, key=vehicle_key)
-        if ranked:
-            pick = ranked[0]
-            pending = sum(1 for job in open_jobs if job["driver_id"] == pick["driver_id"] and job["pickup_status"] == "pending")
-            label = VEHICLE_LABELS.get(pick["vehicle_type"], "vehicle")
-            parts = [f"{label.capitalize()} {'suits this waste' if pick['vehicle_type'] in preference[:2] else 'is available'}"]
-            parts.append("checked in and ready" if pick["ready"] else "driver not checked in yet")
-            if ward and pick["home_ward_id"] == ward:
-                parts.append("based in this ward")
-            if fresh(pick):
-                parts.append("shared its location in the last 2 minutes")
-            parts.append(f"{pending} pickup{'s' if pending != 1 else ''} waiting; add this after the routine route")
-            vehicle_choice = {
-                "vehicle_id": pick["id"],
-                "registration": pick["registration"],
-                "vehicle_type": pick["vehicle_type"],
-                "driver_id": pick["driver_id"],
-                "driver_name": pick["display_name"],
-                "reason": "; ".join(parts) + ".",
-            }
-            if not carries(pick):
-                notes.append("No free vehicle is set up for this kind of waste. Check before sending this one.")
-            if stream == "construction_demolition" and pick["vehicle_type"] == "auto_tipper":
-                notes.append("Only an auto tipper is free. Debris is better moved by a tractor or a heavier vehicle.")
+        eligible_workers = []
+        for person in workers:
+            check = elig.check_person(connection, person["id"], "worker", today)
+            if check.ok:
+                eligible_workers.append((worker_score(person, check), person))
+        eligible_workers.sort(key=lambda item: item[0][0])
+        worker_choice = None
+        if eligible_workers:
+            (_, parts), person = eligible_workers[0]
+            worker_choice = {"id": person["id"], "name": person["display_name"], "reason": "; ".join(parts).capitalize() + "."}
         else:
-            notes.append("No vehicle with an on-duty driver is free right now.")
+            notes.append("No worker passes the checks right now (active, on duty, not absent).")
+
+        vehicle_choice = None
+        window = None
+        if needs_vehicle:
+            preference = VEHICLE_PREFERENCE.get(stream or "uncertain", VEHICLE_PREFERENCE["uncertain"])
+            now = datetime.now(timezone.utc)
+
+            def fresh(vehicle: dict[str, Any]) -> bool:
+                return bool(vehicle["sharing"] and vehicle["live_at"] and (now - vehicle["live_at"]).total_seconds() < 120)
+
+            def pending(vehicle: dict[str, Any]) -> int:
+                return sum(1 for job in open_jobs if job["driver_id"] == vehicle["driver_id"] and job["pickup_status"] == "pending")
+
+            def vehicle_key(vehicle: dict[str, Any]) -> tuple:
+                distance = _distance_m(here, (vehicle["live_lat"], vehicle["live_lng"])) if fresh(vehicle) else 50_000
+                return (
+                    preference.index(vehicle["vehicle_type"]) if vehicle["vehicle_type"] in preference else len(preference),
+                    0 if (ward and vehicle["home_ward_id"] == ward) else 1,
+                    pending(vehicle),
+                    distance,
+                )
+
+            first_problem = None
+            for pick in sorted(vehicles, key=vehicle_key):
+                driver_check = elig.check_person(connection, pick["driver_id"], "driver", today)
+                vehicle_check = elig.check_vehicle(connection, pick["id"], pick["driver_id"], stream, size, today)
+                if not vehicle_check.ok and pick["vehicle_type"] in elig.HELPER_TYPES and any("helper" in item for item in vehicle_check.problems):
+                    exclude = {worker_choice["id"]} if worker_choice else set()
+                    spare = elig.find_helper(connection, today, None, exclude=exclude | {pick["driver_id"]}, prefer=[], avoid=hidden)
+                    if spare:
+                        vehicle_check = elig.check_vehicle(connection, pick["id"], pick["driver_id"], stream, size, today, helper_id=spare[0])
+                if not (driver_check.ok and vehicle_check.ok):
+                    first_problem = first_problem or (pick["registration"], (driver_check.problems + vehicle_check.problems)[0])
+                    continue
+                crew = [worker_choice["id"] if worker_choice else None, pick["driver_id"], vehicle_check.info.get("helper_id")]
+                window = elig.plan_window(connection, crew, today)
+                label = VEHICLE_LABELS.get(pick["vehicle_type"], "vehicle")
+                parts = [f"{label.capitalize()} {'suits this waste' if pick['vehicle_type'] in preference[:2] else 'is available'}"]
+                parts.append("driver checked in" if driver_check.info.get("attendance") == "on_duty" else f"driver {elig.ATTENDANCE_TEXT[driver_check.info.get('attendance', 'not_checked_in')]}")
+                if ward and pick["home_ward_id"] == ward:
+                    parts.append("based in this ward")
+                if fresh(pick):
+                    parts.append("shared its location in the last 2 minutes")
+                parts.append(f"{pending(pick)} pickup{'s' if pending(pick) != 1 else ''} waiting")
+                vehicle_choice = {
+                    "vehicle_id": pick["id"],
+                    "registration": pick["registration"],
+                    "vehicle_type": pick["vehicle_type"],
+                    "driver_id": pick["driver_id"],
+                    "driver_name": pick["display_name"],
+                    "helper_id": vehicle_check.info.get("helper_id"),
+                    "helper_name": vehicle_check.info.get("helper_name"),
+                    "helper_borrowed": bool(vehicle_check.info.get("helper_borrowed")),
+                    "reason": "; ".join(parts) + ".",
+                }
+                if vehicle_choice["helper_borrowed"]:
+                    notes.append(f"{pick['registration']} has no helper of its own. {vehicle_choice['helper_name']} is free and checked in; confirm with them first.")
+                if stream == "construction_demolition" and pick["vehicle_type"] == "auto_tipper":
+                    notes.append("Only an auto tipper is free. Debris is better moved by a tractor or a heavier vehicle.")
+                if window is None:
+                    notes.append("This crew has no common free time left today. Choose another day when you assign.")
+                break
+            if vehicle_choice is None:
+                notes.append(
+                    f"No vehicle passes the checks right now (for example {first_problem[0]}: {first_problem[1]}). Keep the report pending or assign later."
+                    if first_problem else "No vehicle with an on-duty driver is free right now. Keep the report pending or assign later."
+                )
 
     return {
         "worker": worker_choice,
         "needs_vehicle": needs_vehicle,
         "vehicle_reason": vehicle_reason,
         "vehicle": vehicle_choice,
+        "window": f"{elig.hhmm(window[0])}–{elig.hhmm(window[1])}" if window else None,
+        "window_start": elig.hhmm(window[0]) if window else None,
+        "window_note": "A booked slot for the worker and the vehicle crew to meet at the spot. It is not a travel-time estimate." if window else None,
         "notes": notes,
         "generated_at": _iso(datetime.now(timezone.utc)),
     }

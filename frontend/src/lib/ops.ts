@@ -42,7 +42,24 @@ export const DUTY_KINDS = [
 export const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
 
 export function streamLabel(value: string | null | undefined): string {
-  return STREAMS.find((item) => item.value === value)?.label ?? "Not given"
+  if (value === "uncertain" || value === "mixed") return "Mixed wet and dry"
+  return STREAMS.find((item) => item.value === value)?.label ?? "Type not confirmed"
+}
+
+const SIZES: Record<string, string> = { small: "Small pile", medium: "Medium pile", large: "Large pile" }
+
+export function pileLabel(value: string | null | undefined): string {
+  return (value && SIZES[value]) || "Size not given"
+}
+
+export const ATTENDANCE_LABEL: Record<string, string> = {
+  on_duty: "On duty",
+  ended: "Ended duty",
+  off_duty: "Off duty",
+  not_due: "Not yet due",
+  late: "Late",
+  absent: "Absent",
+  not_checked_in: "Not checked in",
 }
 
 export type Ward = { id: string; ward_no: string | null; name: string; corporation: string | null }
