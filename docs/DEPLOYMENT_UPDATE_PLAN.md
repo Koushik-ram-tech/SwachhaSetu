@@ -78,7 +78,11 @@ On the instance, copy the new `deploy/Caddyfile` to `/opt/swachhasetu/deploy/Cad
 
 There is no new AWS or Supabase resource and no paid service. The instance, IPv4 address and disk are unchanged.
 
-## Assessment: restoring the Faster R-CNN photo check (not implemented)
+## Photo check: restored locally, off on the hosted site (D43)
+
+The supervisor card described below now exists (`PhotoCheck.tsx`) and was verified locally. `compose.hosted.yaml` sets `DETECTION_ENABLED=false` and mounts no weights, so the hosted site shows no card. The memory and licensing reasons below still apply.
+
+## Assessment: restoring the Faster R-CNN photo check
 
 **Verdict: feasible as a small, optional supervisor-only card, with no schema or API change.** The cost is runtime memory on the current instance, not code complexity.
 
@@ -86,7 +90,7 @@ There is no new AWS or Supabase resource and no paid service. The instance, IPv4
 
 - **Backend:** `backend/app/stage5/` is still mounted. On each new report, `schedule_analysis` queues a job when `DETECTION_ENABLED=true`. A background worker runs the locked Faster R-CNN ResNet-50 FPN checkpoint on the CPU (hash-checked before loading). `GET /complaints/{id}/analysis` returns advisory boxes with explicit disclaimers. The detector does not change report status, staffing or vehicles.
 - **Access:** goes through complaint RLS. That works with the D39 city-wide supervisor access. Workers and drivers are refused. Citizens get counts only.
-- **Hosted setup:** `compose.hosted.yaml` already sets `DETECTION_ENABLED=true`, with an inference-only checkpoint mounted read-only and an allowlist of hosted demo emails (`DETECTION_ALLOWED_EMAILS`).
+- **Hosted setup (before D43):** `compose.hosted.yaml` set `DETECTION_ENABLED=true`, with an inference-only checkpoint mounted read-only and an allowlist of hosted demo emails (`DETECTION_ALLOWED_EMAILS`). It is now off.
 - **Tests:** existing Stage 5 tests cover disabled, fake-enabled, failure and permission cases.
 
 **What restoring it would take**

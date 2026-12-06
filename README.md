@@ -33,7 +33,7 @@ The public pages are Home, How it works (role guide), Live map (counts in about 
 
 **Read next:**
 - [docs/USER_GUIDE.md](docs/USER_GUIDE.md): every role's responsibilities and step-by-step workflow.
-- [docs/DECISION_LOG.md](docs/DECISION_LOG.md), D39–D42: why the app looks like this.
+- [docs/DECISION_LOG.md](docs/DECISION_LOG.md), D39–D43: why the app looks like this.
 - [docs/DEPLOYMENT_UPDATE_PLAN.md](docs/DEPLOYMENT_UPDATE_PLAN.md): updating the AWS site.
 - [AGENTS.md](AGENTS.md): instructions for coding agents.
 
@@ -101,6 +101,14 @@ Stages 0–8 are kept for the record in `docs/`, along with their code in `backe
 - Stage 4: complaints.
 - Stages 5–8: a Faster R-CNN litter detector, disruption recovery, duplicate evidence and deployment.
 
-D39 replaced the simulated operations interface with the simple workflow above. The running product shows no simulation or model output. The detector stays off by default (`DETECTION_ENABLED=false`). See the assessment in `docs/DEPLOYMENT_UPDATE_PLAN.md`.
+D39 replaced the simulated operations interface with the simple workflow above. The running product shows no simulation output.
+
+**Optional photo check (D43).** When the API runs with `DETECTION_ENABLED=true`, the supervisor's report page shows a collapsed "Photo check" card that marks possible litter on the photo. It is a suggestion only. It is off by default and on the hosted site, and the card is hidden when it is off. To try it locally, run the API with the `ml/.venv` interpreter, which has Torch:
+
+```sh
+cd backend && DETECTION_ENABLED=true DETECTION_DEVICE=cpu \
+  DETECTION_CHECKPOINT=../data/cache/stage5/runs/baseline_resnet50/best.pt \
+  ../ml/.venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000
+```
 
 Photographs, model checkpoints, raw data and `.env` files are gitignored and must not be committed. The site photos in `frontend/public/photos/` are openly licensed Wikimedia Commons images, credited on the About page.

@@ -10,6 +10,7 @@ import { MapView } from "../../ui/MapView.tsx"
 import { Photo } from "../../ui/Photo.tsx"
 import { Badge, Card, ErrorNote, Field, jobTone, Loading, Modal, Notice, Page, reportTone } from "../../ui/ui.tsx"
 import { AssignFields, assignmentError, type Assignment } from "./AssignFields.tsx"
+import { PhotoCheck } from "./PhotoCheck.tsx"
 
 const OPEN = ["submitted", "under_review", "needs_clarification", "verified"]
 
@@ -50,6 +51,7 @@ export function SupervisorReportDetail() {
             <Photo path={`/complaints/${item.id}/photograph`} alt="Reported waste" className="max-h-[26rem] w-full rounded-xl object-cover" />
             <ReportChips report={item} />
             <p className={item.description ? "" : "text-muted"}>{item.description || "The citizen did not add a description."}</p>
+            <PhotoCheck complaintId={item.id} />
           </Card>
           <Card className="grid gap-3">
             <div className="flex items-center justify-between gap-2">

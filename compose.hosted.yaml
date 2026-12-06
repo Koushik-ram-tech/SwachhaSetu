@@ -9,15 +9,11 @@ services:
     env_file:
       - ./backend/.env.hosted
     environment:
-      DETECTION_ENABLED: "true"
-      DETECTION_DEVICE: cpu
-      DETECTION_CHECKPOINT: /weights/inference_only.pt
+      # The photo check stays off on the hosted site (D43): about 1.1 GiB during
+      # inference against 1.8 GiB on the t4g.small, and the weights are licensed for
+      # private academic use only. No weights are mounted into the container.
+      DETECTION_ENABLED: "false"
       COMPLAINT_DAILY_LIMIT: "20"
-    volumes:
-      - type: bind
-        source: ${WEIGHTS_FILE:-./data/cache/stage5/runs/baseline_resnet50/inference_only.pt}
-        target: /weights/inference_only.pt
-        read_only: true
     expose:
       - "8000"
     mem_limit: 1100m

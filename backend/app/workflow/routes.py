@@ -444,9 +444,23 @@ def accept_and_assign(
 def merge_into(complaint_id: UUID, body: MergeBody, user: AuthenticatedUser = Depends(require_manager)) -> dict[str, Any]:
     if body.into_id == complaint_id:
         raise HTTPException(status_code=422, detail="Pick a different report.")
+    # The duplicate scan for a new report can hold key-share locks on these rows
+    # (foreign keys from complaint_duplicate_candidates). Lock in id order, and
+    # retry once if Postgres still picks this transaction as a deadlock victim.
+    for attempt in range(3):
+        try:
+            return _merge_once(complaint_id, body, user)
+        except pg_errors.DeadlockDetected:
+            if attempt == 2:
+                raise
+            time.sleep(0.2 * (attempt + 1))
+    raise AssertionError("unreachable")
+
+
+def _merge_once(complaint_id: UUID, body: MergeBody, user: AuthenticatedUser) -> dict[str, Any]:
     with _as(user) as connection:
         rows = connection.execute(
-            "select * from public.complaints where id = any(%s::uuid[]) for update",
+            "select * from public.complaints where id = any(%s::uuid[]) order by id for update",
             ([str(complaint_id), str(body.into_id)],),
         ).fetchall()
         found = {str(row["id"]): row for row in rows}
