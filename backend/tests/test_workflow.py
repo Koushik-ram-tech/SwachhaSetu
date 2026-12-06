@@ -89,6 +89,11 @@ def test_full_cleanup_cycle(team: dict) -> None:
     route = client.get("/driver/route", headers=drv).json()
     assert job["id"] in [stop["id"] for stop in route["stops"]]
     assert client.post(f"/jobs/{job['id']}/collected", headers=drv).json()["pickup_status"] == "collected"
+    # Approval waits for the unloading record (D44).
+    early = client.post(f"/jobs/{job['id']}/approve", headers=sup)
+    assert early.status_code == 409 and "unloaded" in early.json()["detail"]
+    unloaded = client.post(f"/jobs/{job['id']}/unload", headers=drv, json={"note": "Ward transfer point"})
+    assert unloaded.status_code == 200, unloaded.text
 
     assert client.post(f"/jobs/{job['id']}/approve", headers=sup).json()["status"] == "completed"
     for complaint in (first, repeat):

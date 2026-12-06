@@ -55,6 +55,7 @@ def test_approval_waits_for_the_pickup(team: dict) -> None:  # noqa: F811
             connection.execute("update public.cleanup_jobs set status = 'completed' where id = %s", (job["id"],))
 
     assert client.post(f"/jobs/{job['id']}/collected", headers=drv).json()["pickup_status"] == "collected"
+    assert client.post(f"/jobs/{job['id']}/unload", headers=drv, json={"note": "Ward transfer point"}).status_code == 200
     assert client.post(f"/jobs/{job['id']}/approve", headers=sup).json()["status"] == "completed"
     assert client.get(f"/complaints/{complaint['id']}", headers=cit).json()["status"] == "resolved"
 

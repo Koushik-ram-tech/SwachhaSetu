@@ -187,3 +187,8 @@ values
     'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1',
     '55555555-5555-4555-8555-555555555555'
   );
+
+-- Local demo supervisor reviews reports that match no single ward (D44). Ward
+-- assignments are added by backend/app/ops/import_boundaries.py after the import.
+update public.profiles set reviews_unassigned = true
+where id = '22222222-2222-4222-8222-222222222222'::uuid;

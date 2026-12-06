@@ -1,9 +1,31 @@
+import { useEffect } from "react"
 import { Link } from "react-router-dom"
 import { useAuth } from "../../auth/useAuth.ts"
-import { greeting } from "../../lib/format.ts"
+import { greeting, when } from "../../lib/format.ts"
 import type { Overview } from "../../lib/types.ts"
 import { useApi } from "../../lib/useApi.ts"
-import { ErrorNote, Hero, Loading, Stat } from "../../ui/ui.tsx"
+import { MapView } from "../../ui/MapView.tsx"
+import { Card, ErrorNote, Hero, Loading, Stat } from "../../ui/ui.tsx"
+import { DayBoard } from "./DayBoard.tsx"
+
+type FleetPoint = {
+  vehicle_id: string
+  registration: string | null
+  driver_name: string | null
+  latitude: number | null
+  longitude: number | null
+  recorded_at: string | null
+  state: "live" | "stale" | "offline" | "tracking_disabled" | "waiting"
+  low_accuracy: boolean
+}
+
+const STATE_LABEL: Record<FleetPoint["state"], string> = {
+  live: "Live",
+  stale: "Stale",
+  offline: "Offline",
+  tracking_disabled: "Tracking off",
+  waiting: "Waiting for a fix",
+}
 
 type Alert = { text: string; action: string; to: string; tone: "bad" | "warn" | "info" }
 
@@ -72,8 +94,40 @@ export function SupervisorToday() {
             <Stat label="Cleaned today" value={o.done_today} tone="good" />
             <Stat label="Workers on duty" value={o.workers_on_duty} to="/app/supervisor/team" />
           </div>
+          <DayBoard />
+          <LiveFleet />
         </>
       ) : null}
     </section>
+  )
+}
+
+function LiveFleet() {
+  const fleet = useApi<FleetPoint[]>("/fleet/locations")
+  const { reload } = fleet
+  useEffect(() => {
+    const timer = window.setInterval(() => reload(), 12_000)
+    return () => window.clearInterval(timer)
+  }, [reload])
+  const points = (fleet.data ?? []).filter((item) => item.latitude != null && item.longitude != null)
+  return (
+    <Card className="grid gap-3">
+      <h2 className="text-lg font-extrabold">Vehicles</h2>
+      {points.length ? (
+        <MapView className="h-72" points={points.map((item) => ({ id: item.vehicle_id, lat: item.latitude!, lng: item.longitude!, label: item.registration ?? "•", title: STATE_LABEL[item.state] }))} />
+      ) : (
+        <p className="text-sm text-muted">No vehicle is sharing its location right now. Drivers share from their route page while on duty.</p>
+      )}
+      <ul className="grid gap-1 text-sm">
+        {(fleet.data ?? []).map((item) => (
+          <li key={item.vehicle_id}>
+            <span className="font-bold">{item.registration ?? "Vehicle"}</span>
+            {item.driver_name ? ` · ${item.driver_name}` : ""} · {STATE_LABEL[item.state]}
+            {item.recorded_at ? ` · last update ${when(item.recorded_at)}` : ""}
+            {item.low_accuracy ? " · approximate" : ""}
+          </li>
+        ))}
+      </ul>
+    </Card>
   )
 }

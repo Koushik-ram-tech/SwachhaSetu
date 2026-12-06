@@ -40,7 +40,7 @@ export function PhotoCheck({ complaintId }: { complaintId: string }) {
     return () => window.clearTimeout(timer)
   }, [status, polls, reload])
 
-  // Detection is off, the photo was never queued, or the API is unreachable: keep the page clean.
+  // Detection is off, the photo was never queued, or the API is unreachable: keep the page clean (D43).
   if (!analysis.data || status === "unavailable") return null
   const data = analysis.data
   const marked = data.advisory_count

@@ -49,7 +49,7 @@ export function CitizenReportDetail() {
   }
 
   return (
-    <Page title={item.reference} subtitle={`Reported ${when(item.submitted_at)}`} back={{ to: "/app/citizen/reports", label: "My reports" }}>
+    <Page title={item.reference} subtitle={`Reported ${when(item.submitted_at)}${item.ward_label ? ` · ${item.ward_label}` : ""}`} back={{ to: "/app/citizen/reports", label: "My reports" }}>
       <div className="mx-auto grid w-full max-w-2xl gap-4">
         <Card className="grid gap-4">
           <div className="flex items-center justify-between gap-3">

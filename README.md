@@ -54,7 +54,14 @@ python3 scripts/write-local-env.py # writes backend/.env and frontend/.env
 supabase migration up              # applies any new migrations, keeps data
 scripts/start-api.sh               # API on http://127.0.0.1:8000
 scripts/start-web.sh               # website on http://127.0.0.1:5173
+cd backend && .venv/bin/python -m app.ops.import_boundaries   # once: 5 corporations, 369 wards (OSM)
 ```
+
+The ward import reads OpenStreetMap through the public Overpass API (© OpenStreetMap contributors, ODbL). It is safe to rerun. It places every existing report in a ward. For the local demo, it gives `supervisor@swachhasetu.local` every ward and the unassigned-report queue. `supervisor.b` has no wards, which the authorization tests rely on.
+
+### Live vehicle location
+
+The driver turns on "Share my location" after checking in. The browser asks for permission first. Positions are sent at most every 10 seconds, and only the latest one is stored. It is erased when sharing stops, the driver ends duty or signs out, or the vehicle breaks down or is reassigned. Supervisors see only vehicles in their wards; citizens never see them. Browsers allow location only on `https://` or `localhost`, so a phone opening the site by a LAN IP over plain HTTP will be refused. Mobile browsers also pause tracking when the screen is locked or the tab is in the background. This is a web app, not a background GPS tracker.
 
 `scripts/start-api.sh` does not auto-reload. Restart it after pulling backend changes.
 
@@ -92,7 +99,8 @@ What is covered:
   - vehicle breakdown and repair, off duty
   - citizen reopening
   - administrator management
-- **Browser:** the five-role cycle in `e2e/workflow.spec.ts`, on desktop and mobile.
+  - Bengaluru operations in `tests/test_operations.py`: ward placement, ward-scoped supervisors, the unassigned queue, public figures that exclude test records, routine duties with an absence and reassignment, unloading stream rules, live location privacy, and a breakdown that stops sharing
+- **Browser:** the five-role cycle (including unloading before approval) and the day screens in `e2e/workflow.spec.ts`, on desktop and mobile.
 
 ## Research history
 

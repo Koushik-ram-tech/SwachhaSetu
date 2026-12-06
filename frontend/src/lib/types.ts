@@ -10,6 +10,14 @@ export type Vehicle = {
   driver_name: string | null
   notes: string | null
   open_issues: number
+  waste_streams?: string[]
+  capacity_note?: string | null
+  helper_id?: string | null
+  helper_name?: string | null
+  home_ward_id?: string | null
+  home_ward_name?: string | null
+  service_provider_id?: string | null
+  provider_name?: string | null
 }
 
 export type Report = {
@@ -31,6 +39,9 @@ export type Report = {
   duplicate_of: string | null
   waste_stream: string | null
   quantity_category: string | null
+  location_match?: string | null
+  ward_label?: string | null
+  corporation_label?: string | null
   has_duplicate_candidates?: boolean
   history?: { to_status: string; label: string; created_at: string | null; citizen_visible_note: string | null }[]
 }
@@ -47,6 +58,8 @@ export type Job = {
   status: "assigned" | "in_progress" | "awaiting_review" | "needs_reassignment" | "completed" | "cancelled"
   status_label: string
   pickup_status: "not_needed" | "pending" | "collected"
+  waste_stream?: string | null
+  unloaded?: boolean
   worker: Person | null
   driver: Person | null
   vehicle: { id: string; registration: string; type_label: string; status: string } | null
@@ -110,6 +123,8 @@ export type PersonRecord = {
   active: boolean
   on_duty: boolean
   role: "citizen" | "worker" | "driver" | "supervisor" | "administrator"
+  designation?: string | null
+  reviews_unassigned?: boolean
   created_at: string | null
 }
 

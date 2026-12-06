@@ -92,9 +92,11 @@ def test_isolation_and_cross_ward_denial() -> None:
     assert anon.status_code == 401
     photo = client.get(f"/complaints/{complaint_id}/photograph", headers=auth("citizen.b@swachhasetu.local"))
     assert photo.status_code in {403, 404}
-    # Supervisors cover the whole city (D39).
-    city = client.get(f"/complaints/{complaint_id}", headers=auth("supervisor.b@swachhasetu.local"))
-    assert city.status_code == 200
+    # Supervisors see only their authorised wards (D44). supervisor.b has none.
+    outside = client.get(f"/complaints/{complaint_id}", headers=auth("supervisor.b@swachhasetu.local"))
+    assert outside.status_code in {403, 404}
+    inside = client.get(f"/complaints/{complaint_id}", headers=auth("supervisor@swachhasetu.local"))
+    assert inside.status_code == 200
 
 
 def test_direct_rest_and_storage_are_denied() -> None:

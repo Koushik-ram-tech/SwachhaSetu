@@ -62,6 +62,8 @@ test("report, assign, clean, collect, approve, and see it cleaned", async ({ bro
   const stop = driver.locator(".card", { hasText: reference })
   await expect(driver.getByRole("link", { name: /Start route in Google Maps/ })).toHaveAttribute("href", /google\.com\/maps\/dir/)
   await stop.getByRole("button", { name: /Collected/ }).click()
+  await stop.getByLabel("Where was it handed over?").fill("Ward transfer point")
+  await stop.getByRole("button", { name: "Save unloading" }).click()
   await expect(stop).toHaveCount(0)
 
   await supervisor.reload()
@@ -93,4 +95,24 @@ test("administrator adds a staff member and sees them listed", async ({ browser 
 
   await admin.goto("/app/administrator/vehicles")
   await expect(admin.getByRole("heading", { name: "Vehicles" })).toBeVisible()
+})
+
+test("day screens: supervisor day board, worker and driver check-in, admin areas", async ({ browser }) => {
+  const supervisor = await signIn(browser, "supervisor@swachhasetu.local")
+  await supervisor.goto("/app/supervisor")
+  await expect(supervisor.getByTestId("day-board")).toBeVisible()
+
+  const worker = await signIn(browser, "worker@swachhasetu.local")
+  await worker.goto("/app/worker")
+  await expect(worker.getByTestId("duty-day")).toBeVisible()
+
+  const driver = await signIn(browser, "driver@swachhasetu.local")
+  await driver.goto("/app/driver")
+  await expect(driver.getByTestId("duty-day")).toBeVisible()
+
+  const admin = await signIn(browser, "administrator@swachhasetu.local")
+  await admin.goto("/app/administrator/areas")
+  await expect(admin.getByRole("heading", { level: 1 })).toBeVisible()
+  await admin.goto("/app/administrator/reference")
+  await expect(admin.getByText(/369 wards/)).toBeVisible()
 })

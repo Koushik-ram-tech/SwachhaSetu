@@ -10,6 +10,7 @@ from app.stage4.routes import router as complaints_router
 from app.stage5.routes import register as register_analysis
 from app.stage5.routes import router as analysis_router
 from app.stage5.worker import start_worker, stop_worker
+from app.ops.routes import router as ops_router
 from app.workflow.community import router as community_router
 from app.workflow.routes import router as workflow_router
 
@@ -55,3 +56,4 @@ register_analysis(current_user)
 app.include_router(analysis_router)
 app.include_router(workflow_router)
 app.include_router(community_router)
+app.include_router(ops_router)

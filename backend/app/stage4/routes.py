@@ -86,6 +86,9 @@ def _public(row: dict[str, Any], staff: bool) -> dict[str, Any]:
         "duplicate_of": str(row["duplicate_of"]) if row.get("duplicate_of") else None,
         "waste_stream": row.get("waste_stream"),
         "quantity_category": row.get("quantity_category"),
+        "location_match": row.get("location_match"),
+        "ward_label": row.get("ward_label"),
+        "corporation_label": row.get("corporation_label"),
         "has_photograph": True,
     }
     if staff:

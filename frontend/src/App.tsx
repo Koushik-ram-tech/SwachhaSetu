@@ -6,6 +6,8 @@ import { useAuth } from "./auth/useAuth.ts"
 const AdminOverview = lazy(() => import("./pages/admin/Overview.tsx").then((m) => ({ default: m.AdminOverview })))
 const AdminPeople = lazy(() => import("./pages/admin/People.tsx").then((m) => ({ default: m.AdminPeople })))
 const AdminVehicles = lazy(() => import("./pages/admin/Vehicles.tsx").then((m) => ({ default: m.AdminVehicles })))
+const AdminAreas = lazy(() => import("./pages/admin/Areas.tsx").then((m) => ({ default: m.AdminAreas })))
+const AdminReference = lazy(() => import("./pages/admin/Reference.tsx").then((m) => ({ default: m.AdminReference })))
 const CitizenHome = lazy(() => import("./pages/citizen/Home.tsx").then((m) => ({ default: m.CitizenHome })))
 const MyReports = lazy(() => import("./pages/citizen/MyReports.tsx").then((m) => ({ default: m.MyReports })))
 const CitizenReportDetail = lazy(() => import("./pages/citizen/ReportDetail.tsx").then((m) => ({ default: m.CitizenReportDetail })))
@@ -109,6 +111,8 @@ export function AppRoutes() {
         { element: <AdminOverview /> },
         { path: "people", element: <AdminPeople /> },
         { path: "vehicles", element: <AdminVehicles /> },
+        { path: "areas", element: <AdminAreas /> },
+        { path: "reference", element: <AdminReference /> },
       ])}
       <Route path="*" element={<NotFound />} />
     </Routes>

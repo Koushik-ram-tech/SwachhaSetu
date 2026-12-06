@@ -4,6 +4,8 @@ import { useAuth } from "../../auth/useAuth.ts"
 import { patch, post } from "../../lib/api.ts"
 import type { PersonRecord } from "../../lib/types.ts"
 import { useApi } from "../../lib/useApi.ts"
+import { DESIGNATIONS, EMPLOYMENT, type Ward } from "../../lib/ops.ts"
+import { WardPicker } from "../../ui/WardPicker.tsx"
 import { Badge, Empty, ErrorNote, Field, Loading, Modal, Page, Tabs } from "../../ui/ui.tsx"
 
 type Role = PersonRecord["role"]
@@ -156,18 +158,46 @@ function AddPerson({ onClose, onDone }: { onClose: () => void; onDone: (person: 
   )
 }
 
+type Assignment = {
+  designation?: string | null
+  employment_type?: string | null
+  service_provider_id?: string | null
+  home_ward_id?: string | null
+  home_ward_name?: string | null
+  wards: Ward[]
+  reviews_unassigned: boolean
+}
+
 function EditPerson({ person, self, onClose, onDone }: { person: PersonRecord; self: boolean; onClose: () => void; onDone: (person: PersonRecord) => void }) {
   const [role, setRole] = useState<Role>(person.role)
   const [name, setName] = useState(person.display_name)
   const [phone, setPhone] = useState(person.phone ?? "")
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const current = useApi<Assignment>(`/people/${person.id}/assignment`)
+  const providers = useApi<{ id: string; name: string }[]>("/service-providers")
+  const [edits, setEdits] = useState<Partial<Assignment> & { home?: Ward[] }>({})
+  const merged: Assignment = { wards: [], reviews_unassigned: false, ...current.data, ...edits }
+  const home: Ward[] =
+    edits.home ?? (current.data?.home_ward_id ? [{ id: current.data.home_ward_id, name: current.data.home_ward_name ?? "Home ward", ward_no: null, corporation: null }] : [])
+  const staff = role === "worker" || role === "driver"
+  const designations = Object.entries(DESIGNATIONS).filter(([, item]) => item.role === role)
 
   async function save(extra: Partial<{ active: boolean }> = {}) {
     setBusy(true)
     setError(null)
     try {
-      onDone(await patch<PersonRecord>(`/people/${person.id}`, { role, display_name: name.trim(), phone: phone.trim(), ...extra }))
+      const saved = await patch<PersonRecord>(`/people/${person.id}`, { role, display_name: name.trim(), phone: phone.trim(), ...extra })
+      if (role === "supervisor" || staff) {
+        await patch(`/people/${person.id}/assignment`, {
+          designation: merged.designation || null,
+          employment_type: staff ? merged.employment_type || null : null,
+          service_provider_id: staff ? merged.service_provider_id || null : null,
+          home_ward_id: home[0]?.id ?? null,
+          ...(role === "supervisor" ? { ward_ids: merged.wards.map((ward) => ward.id), reviews_unassigned: merged.reviews_unassigned } : {}),
+        })
+      }
+      onDone({ ...saved, designation: merged.designation || null })
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not save.")
       setBusy(false)
@@ -193,6 +223,52 @@ function EditPerson({ person, self, onClose, onDone }: { person: PersonRecord; s
             ))}
           </select>
         </Field>
+        {designations.length ? (
+          <Field label="Job">
+            <select className="input" value={merged.designation ?? ""} onChange={(event) => setEdits({ ...edits, designation: event.target.value })}>
+              <option value="">Not set</option>
+              {designations.map(([value, item]) => (
+                <option key={value} value={value}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+          </Field>
+        ) : null}
+        {staff ? (
+          <>
+            <Field label="Employment">
+              <select className="input" value={merged.employment_type ?? ""} onChange={(event) => setEdits({ ...edits, employment_type: event.target.value })}>
+                <option value="">Not set</option>
+                {EMPLOYMENT.map((item) => (
+                  <option key={item.value} value={item.value}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Contractor or operator" hint={providers.data?.length ? undefined : "Add contractors under Areas."}>
+              <select className="input" value={merged.service_provider_id ?? ""} onChange={(event) => setEdits({ ...edits, service_provider_id: event.target.value })}>
+                <option value="">None</option>
+                {(providers.data ?? []).map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <WardPicker label="Home ward" value={home} onChange={(wards) => setEdits({ ...edits, home: wards.slice(-1) })} />
+          </>
+        ) : null}
+        {role === "supervisor" ? (
+          <>
+            <WardPicker label="Wards this supervisor manages" multiple value={merged.wards} onChange={(wards) => setEdits({ ...edits, wards })} />
+            <label className="flex items-center gap-2 text-sm font-semibold">
+              <input type="checkbox" checked={merged.reviews_unassigned} onChange={(event) => setEdits({ ...edits, reviews_unassigned: event.target.checked })} />
+              Also reviews reports that could not be placed in a ward
+            </label>
+          </>
+        ) : null}
         {error ? <ErrorNote message={error} /> : null}
         <button type="button" className="btn btn-primary btn-big" onClick={() => void save()} disabled={busy}>
           Save

@@ -119,6 +119,13 @@ def _jobs_out(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
             | {str(row["driver_id"]) for row in rows if row["driver_id"]},
         )
         vehicles = _vehicles(connection, {str(row["vehicle_id"]) for row in rows if row["vehicle_id"]})
+        unloaded_ids = {
+            str(item["job_id"])
+            for item in connection.execute(
+                "select job_id from public.unloadings where job_id = any(%s::uuid[])",
+                ([str(row["id"]) for row in rows],),
+            ).fetchall()
+        }
     result = []
     for row in rows:
         result.append(
@@ -134,6 +141,8 @@ def _jobs_out(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
                 "status": row["status"],
                 "status_label": JOB_LABELS[row["status"]],
                 "pickup_status": row["pickup_status"],
+                "waste_stream": row.get("waste_stream"),
+                "unloaded": str(row["id"]) in unloaded_ids,
                 "worker": people.get(str(row["worker_id"])) if row["worker_id"] else None,
                 "driver": people.get(str(row["driver_id"])) if row["driver_id"] else None,
                 "vehicle": vehicles.get(str(row["vehicle_id"])) if row["vehicle_id"] else None,
@@ -231,31 +240,52 @@ def order_stops(stops: list[dict[str, Any]], start: tuple[float, float] | None) 
 
 @router.get("/overview")
 def overview(user: AuthenticatedUser = Depends(require_manager)) -> dict[str, Any]:
+    admin = "administrator" in user.roles
+    scope = "true" if admin else """(
+      complaint.gba_ward_id in (select ward_id from public.supervisor_wards where user_id = %(uid)s)
+      or (
+        complaint.location_match in ('unmatched', 'ambiguous')
+        and exists (select 1 from public.profiles where id = %(uid)s and reviews_unassigned)
+      )
+    )"""
     with _privileged() as connection:
         counts = connection.execute(
-            """
+            f"""
             select
-              (select count(*) from public.complaints where status in ('submitted', 'under_review')) as new_reports,
-              (select count(*) from public.complaints where status = 'needs_clarification') as waiting_on_citizen,
-              (select count(*) from public.cleanup_jobs where status in ('assigned', 'in_progress')) as jobs_open,
-              (select count(*) from public.cleanup_jobs where status = 'awaiting_review') as jobs_to_approve,
-              (select count(*) from public.cleanup_jobs where status = 'needs_reassignment') as jobs_to_reassign,
-              (select count(*) from public.cleanup_jobs
-                 where status = 'completed' and completed_at >= date_trunc('day', now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata') as done_today,
+              (select count(*) from public.complaints as complaint
+                 where complaint.status in ('submitted', 'under_review') and {scope}) as new_reports,
+              (select count(*) from public.complaints as complaint
+                 where complaint.status = 'needs_clarification' and {scope}) as waiting_on_citizen,
+              (select count(*) from public.cleanup_jobs as job
+                 join public.complaints as complaint on complaint.id = job.complaint_id
+                 where job.status in ('assigned', 'in_progress') and {scope}) as jobs_open,
+              (select count(*) from public.cleanup_jobs as job
+                 join public.complaints as complaint on complaint.id = job.complaint_id
+                 where job.status = 'awaiting_review' and {scope}) as jobs_to_approve,
+              (select count(*) from public.cleanup_jobs as job
+                 join public.complaints as complaint on complaint.id = job.complaint_id
+                 where job.status = 'needs_reassignment' and {scope}) as jobs_to_reassign,
+              (select count(*) from public.cleanup_jobs as job
+                 join public.complaints as complaint on complaint.id = job.complaint_id
+                 where job.status = 'completed' and {scope}
+                   and job.completed_at >= date_trunc('day', now() at time zone 'Asia/Kolkata') at time zone 'Asia/Kolkata') as done_today,
               (select count(*) from public.vehicle_issues where status = 'open') as vehicle_problems,
               (select count(*) from public.cleanup_jobs as job
+                 join public.complaints as complaint on complaint.id = job.complaint_id
                  join public.fleet_vehicles as vehicle on vehicle.id = job.vehicle_id
-                 where job.status in ('assigned', 'in_progress') and vehicle.status <> 'available') as jobs_on_broken_vehicles,
+                 where job.status in ('assigned', 'in_progress') and vehicle.status <> 'available' and {scope}) as jobs_on_broken_vehicles,
               (select count(*) from public.cleanup_jobs as job
+                 join public.complaints as complaint on complaint.id = job.complaint_id
                  join public.profiles as profile on profile.id = job.worker_id
-                 where job.status in ('assigned', 'in_progress')
+                 where job.status in ('assigned', 'in_progress') and {scope}
                    and (not profile.on_duty or not profile.active)) as jobs_with_absent_worker,
               (select count(*) from public.profiles as profile
                  join public.user_roles as link on link.user_id = profile.id
                  join public.roles as role on role.id = link.role_id
                  where role.name = 'worker' and profile.active and profile.on_duty) as workers_on_duty,
               (select count(*) from public.fleet_vehicles where status = 'available') as vehicles_available
-            """
+            """,
+            {"uid": user.id},
         ).fetchone()
     return {key: int(value) for key, value in counts.items()}
 
@@ -273,12 +303,12 @@ def public_pulse() -> dict[str, int]:
         counts = connection.execute(
             """
             select
-              (select count(*) from public.complaints) as reports,
-              (select count(*) from public.complaints where status = 'resolved') as cleaned,
+              (select count(*) from public.complaints where record_class = 'operational') as reports,
+              (select count(*) from public.complaints where status = 'resolved' and record_class = 'operational') as cleaned,
               (select count(*) from public.cleanup_jobs
-                 where status = 'completed' and completed_at >= now() - interval '7 days') as cleaned_this_week,
+                 where status = 'completed' and record_class = 'operational' and completed_at >= now() - interval '7 days') as cleaned_this_week,
               (select count(*) from public.cleanup_jobs
-                 where status in ('assigned', 'in_progress', 'awaiting_review')) as cleanups_underway,
+                 where status in ('assigned', 'in_progress', 'awaiting_review') and record_class = 'operational') as cleanups_underway,
               (select count(*) from public.profiles as profile
                  where profile.active and profile.on_duty and exists (
                    select 1 from public.user_roles as link
@@ -336,6 +366,10 @@ def set_duty(person_id: UUID, body: DutyBody, user: AuthenticatedUser = Depends(
             raise HTTPException(status_code=404, detail="That person was not found.")
         moved = 0
         if not body.on_duty:
+            connection.execute(
+                "update public.vehicle_locations set sharing = false where driver_id = %s",
+                (str(person_id),),
+            )
             # Open work for someone who is away goes back to the supervisor.
             moved = connection.execute(
                 """
@@ -402,8 +436,9 @@ def accept_and_assign(
             """
             insert into public.cleanup_jobs (
               id, complaint_id, reference, latitude, longitude, description, instructions,
-              scheduled_for, worker_id, driver_id, vehicle_id, pickup_status, created_by
-            ) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+              scheduled_for, worker_id, driver_id, vehicle_id, pickup_status, created_by,
+              waste_stream, record_class
+            ) values (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
             """,
             (
                 str(job_id),
@@ -419,6 +454,8 @@ def accept_and_assign(
                 str(body.vehicle_id) if body.vehicle_id else None,
                 "pending" if body.vehicle_id else "not_needed",
                 user.id,
+                row.get("waste_stream"),
+                row.get("record_class") or "operational",
             ),
         )
         connection.execute(
@@ -777,6 +814,16 @@ def approve_job(job_id: UUID, user: AuthenticatedUser = Depends(require_manager)
                 status_code=409,
                 detail="The driver has not collected the waste yet. Approve once the pickup is marked collected.",
             )
+        if row["vehicle_id"]:
+            with _privileged() as lookup:
+                unloaded = lookup.execute(
+                    "select 1 from public.unloadings where job_id = %s", (str(job_id),)
+                ).fetchone()
+            if not unloaded:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Record where the waste was unloaded before approving this cleanup.",
+                )
         connection.execute(
             """
             update public.cleanup_jobs
@@ -875,10 +922,24 @@ def driver_route(
             (user.id, _today()),
         ).fetchall()
     stops = _jobs_out(rows)
-    pending = [stop for stop in stops if stop["pickup_status"] == "pending"]
-    done = [stop for stop in stops if stop["pickup_status"] == "collected"]
+    waiting_pickup = [stop for stop in stops if stop["pickup_status"] == "pending"]
+    waiting_unload = [
+        stop for stop in stops if stop["pickup_status"] == "collected" and not stop["unloaded"]
+    ]
+    done = [stop for stop in stops if stop["pickup_status"] == "collected" and stop["unloaded"]]
     start = (lat, lng) if lat is not None and lng is not None else None
-    ordered = order_stops(pending, start)
+    ordered = order_stops(waiting_pickup, start) + waiting_unload
+    with _privileged() as connection:
+        routine = connection.execute(
+            """
+            select duty.title, duty.street_notes, duty.kind, run.status
+            from public.duty_runs as run
+            join public.routine_duties as duty on duty.id = run.duty_id
+            where run.assignee_id = %s and run.service_date = %s
+            order by duty.title
+            """,
+            (user.id, _today()),
+        ).fetchall()
     return {
         "vehicle": (
             {
@@ -892,6 +953,8 @@ def driver_route(
         ),
         "stops": ordered,
         "collected": done,
+        "routine": [dict(item) for item in routine],
+        "order_note": "Extra pickups are listed nearby-first. That order is not a road distance. Use Directions for the drive.",
     }
 
 
@@ -936,6 +999,9 @@ def report_vehicle_issue(body: IssueBody, user: AuthenticatedUser = Depends(curr
         connection.execute(
             "update public.fleet_vehicles set status = 'under_repair' where id = %s", (str(vehicle["id"]),)
         )
+        connection.execute(
+            "update public.vehicle_locations set sharing = false where vehicle_id = %s", (str(vehicle["id"]),)
+        )
         affected = connection.execute(
             """
             update public.cleanup_jobs
@@ -964,16 +1030,26 @@ class VehicleUpdate(BaseModel):
     clear_driver: bool = False
     status: Literal["available", "under_repair", "retired"] | None = None
     notes: str | None = Field(default=None, max_length=300)
+    capacity_note: str | None = Field(default=None, max_length=200)
+    waste_streams: list[str] | None = None
+    helper_id: UUID | None = None
+    clear_helper: bool = False
+    home_ward_id: UUID | None = None
+    service_provider_id: UUID | None = None
 
 
 def _vehicle_rows(connection, vehicle_id: str | None = None) -> list[dict[str, Any]]:
     rows = connection.execute(
         """
-        select vehicle.*, profile.display_name as driver_name,
+        select vehicle.*, profile.display_name as driver_name, helper.display_name as helper_name,
+          ward.name as home_ward_name, provider.name as provider_name,
           (select count(*) from public.vehicle_issues as issue
             where issue.vehicle_id = vehicle.id and issue.status = 'open') as open_issues
         from public.fleet_vehicles as vehicle
         left join public.profiles as profile on profile.id = vehicle.driver_id
+        left join public.profiles as helper on helper.id = vehicle.helper_id
+        left join public.gba_wards as ward on ward.id = vehicle.home_ward_id
+        left join public.service_providers as provider on provider.id = vehicle.service_provider_id
         where (%s::uuid is null or vehicle.id = %s::uuid)
         order by vehicle.status = 'retired', vehicle.registration
         """,
@@ -990,6 +1066,14 @@ def _vehicle_rows(connection, vehicle_id: str | None = None) -> list[dict[str, A
             "driver_name": row["driver_name"],
             "notes": row["notes"],
             "open_issues": int(row["open_issues"]),
+            "waste_streams": list(row["waste_streams"] or []),
+            "capacity_note": row["capacity_note"],
+            "helper_id": str(row["helper_id"]) if row["helper_id"] else None,
+            "helper_name": row["helper_name"],
+            "home_ward_id": str(row["home_ward_id"]) if row["home_ward_id"] else None,
+            "home_ward_name": row["home_ward_name"],
+            "service_provider_id": str(row["service_provider_id"]) if row["service_provider_id"] else None,
+            "provider_name": row["provider_name"],
         }
         for row in rows
     ]
@@ -1031,10 +1115,15 @@ def update_vehicle(
     vehicle_id: UUID, body: VehicleUpdate, user: AuthenticatedUser = Depends(require_manager)
 ) -> dict[str, Any]:
     admin = "administrator" in user.roles
-    if not admin and (body.registration or body.vehicle_type or body.driver_id or body.clear_driver or body.notes):
+    if not admin and (
+        body.registration or body.vehicle_type or body.driver_id or body.clear_driver or body.notes is not None
+        or body.capacity_note is not None or body.waste_streams is not None or body.helper_id or body.clear_helper or body.home_ward_id
+        or body.service_provider_id
+    ):
         raise HTTPException(status_code=403, detail="Only an administrator can edit vehicle details.")
     with _privileged() as connection:
         _check_staff(connection, body.driver_id, "driver", "driver")
+        _check_staff(connection, body.helper_id, "worker", "helper")
     sets: list[str] = []
     params: list[Any] = []
     if body.registration:
@@ -1054,6 +1143,25 @@ def update_vehicle(
     if body.notes is not None:
         sets.append("notes = %s")
         params.append(body.notes.strip() or None)
+    if body.capacity_note is not None:
+        sets.append("capacity_note = %s")
+        params.append(body.capacity_note.strip() or None)
+    if body.waste_streams is not None:
+        sets.append("waste_streams = %s")
+        params.append(body.waste_streams)
+    if body.clear_helper:
+        sets.append("helper_id = null")
+    elif body.helper_id:
+        sets.append("helper_id = %s")
+        params.append(str(body.helper_id))
+    if body.home_ward_id:
+        sets.append("home_ward_id = %s")
+        params.append(str(body.home_ward_id))
+    if body.service_provider_id:
+        sets.append("service_provider_id = %s")
+        params.append(str(body.service_provider_id))
+    if body.waste_streams is not None and not set(body.waste_streams) <= {"wet", "dry", "sanitary", "special_care", "construction_demolition"}:
+        raise HTTPException(status_code=422, detail="Choose waste types from the list.")
     if not sets:
         raise HTTPException(status_code=422, detail="Nothing to change.")
     try:
@@ -1072,7 +1180,13 @@ def update_vehicle(
                     """,
                     (user.id, str(vehicle_id)),
                 )
-            elif body.status in ("under_repair", "retired"):
+            if body.clear_driver or body.driver_id or body.status in ("under_repair", "retired"):
+                with _privileged() as lookup:
+                    lookup.execute(
+                        "update public.vehicle_locations set sharing = false where vehicle_id = %s",
+                        (str(vehicle_id),),
+                    )
+            if body.status in ("under_repair", "retired"):
                 connection.execute(
                     """
                     update public.cleanup_jobs
@@ -1128,7 +1242,7 @@ def _people_rows(connection, person_id: str | None = None) -> list[dict[str, Any
     rows = connection.execute(
         """
         select profile.id::text, profile.display_name, profile.phone, profile.active, profile.on_duty,
-          profile.created_at, users.email,
+          profile.created_at, users.email, detail.designation, profile.reviews_unassigned,
           coalesce(array(
             select role.name from public.user_roles as link
             join public.roles as role on role.id = link.role_id
@@ -1136,6 +1250,7 @@ def _people_rows(connection, person_id: str | None = None) -> list[dict[str, Any
           ), '{}') as roles
         from public.profiles as profile
         left join auth.users as users on users.id = profile.id
+        left join public.staff_details as detail on detail.user_id = profile.id
         where (%s::uuid is null or profile.id = %s::uuid)
         order by profile.created_at desc
         """,
@@ -1155,6 +1270,8 @@ def _people_rows(connection, person_id: str | None = None) -> list[dict[str, Any
                 "active": row["active"],
                 "on_duty": row["on_duty"],
                 "role": main,
+                "designation": row["designation"],
+                "reviews_unassigned": bool(row["reviews_unassigned"]),
                 "created_at": _iso(row["created_at"]),
             }
         )
@@ -1254,6 +1371,9 @@ def update_person(person_id: UUID, body: PersonUpdate, user: AuthenticatedUser =
                 )
                 connection.execute(
                     "update public.fleet_vehicles set driver_id = null where driver_id = %s", (str(person_id),)
+                )
+                connection.execute(
+                    "update public.vehicle_locations set sharing = false where driver_id = %s", (str(person_id),)
                 )
         if body.role is not None:
             _set_role(connection, str(person_id), body.role)

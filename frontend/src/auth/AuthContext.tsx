@@ -118,6 +118,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return { status: "pending_confirmation" as const }
       },
       async signOut() {
+        if (state.account?.roles.includes("driver")) {
+          const { post } = await import("../lib/api.ts")
+          await post("/driver/tracking", { enabled: false }).catch(() => undefined)
+        }
         await supabase.auth.signOut()
         setState({ status: "anonymous", account: null, error: null })
       },

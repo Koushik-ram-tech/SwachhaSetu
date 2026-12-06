@@ -41,7 +41,9 @@ export function SupervisorReportDetail() {
   return (
     <Page
       title={item.reference}
-      subtitle={`Reported ${when(item.submitted_at)}`}
+      subtitle={`Reported ${when(item.submitted_at)} · ${
+        item.location_match === "matched" ? `${item.ward_label}, ${item.corporation_label ?? ""}` : "Not placed in a ward (review queue)"
+      }`}
       back={{ to: "/app/supervisor/reports", label: "Reports" }}
       actions={<Badge tone={reportTone(item.status)}>{item.status_title}</Badge>}
     >

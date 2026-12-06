@@ -51,9 +51,12 @@ export function SupervisorJobDetail() {
               {item.pickup_status === "pending" ? (
                 <Notice tone="warn">The driver has not collected the waste yet. You can approve once the pickup is marked collected.</Notice>
               ) : null}
+              {item.vehicle && item.pickup_status === "collected" && !item.unloaded ? (
+                <Notice tone="warn">The driver still has to record where this waste was unloaded.</Notice>
+              ) : null}
               {error ? <ErrorNote message={error} /> : null}
               <div className="grid grid-cols-2 gap-2">
-                <button type="button" className="btn btn-good btn-big" onClick={() => void approve()} disabled={busy || item.pickup_status === "pending"}>
+                <button type="button" className="btn btn-good btn-big" onClick={() => void approve()} disabled={busy || item.pickup_status === "pending" || Boolean(item.vehicle && !item.unloaded)}>
                   {busy ? "Approving…" : "Approve"}
                 </button>
                 <button type="button" className="btn btn-outline btn-big" onClick={() => setDialog("sendback")}>

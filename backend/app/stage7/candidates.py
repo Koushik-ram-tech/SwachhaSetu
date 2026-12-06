@@ -59,6 +59,11 @@ def generate_candidates(complaint_id: str, settings: Settings | None = None) -> 
               and other.geom is not null
               and ST_DWithin(other.geom, src.geom, %s)
               and abs(extract(epoch from (other.submitted_at - src.submitted_at))) <= %s
+              and (
+                src.gba_ward_id is null
+                or other.gba_ward_id is null
+                or src.gba_ward_id = other.gba_ward_id
+              )
             """,
             (complaint_id, distance_m, time_seconds),
         ).fetchall()

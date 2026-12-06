@@ -3,6 +3,8 @@ import { useSearchParams } from "react-router-dom"
 import { patch, post } from "../../lib/api.ts"
 import type { PersonRecord, Vehicle } from "../../lib/types.ts"
 import { useApi } from "../../lib/useApi.ts"
+import { STREAMS, streamLabel, type Ward } from "../../lib/ops.ts"
+import { WardPicker } from "../../ui/WardPicker.tsx"
 import { Badge, Empty, ErrorNote, Field, Loading, Modal, Page } from "../../ui/ui.tsx"
 
 const TYPES = [
@@ -22,6 +24,8 @@ export function AdminVehicles() {
   const [params, setParams] = useSearchParams()
   const vehicles = useApi<Vehicle[]>("/vehicles")
   const drivers = useApi<PersonRecord[]>("/people?role=driver")
+  const workers = useApi<PersonRecord[]>("/people?role=worker")
+  const providers = useApi<{ id: string; name: string }[]>("/service-providers")
   const [editing, setEditing] = useState<Vehicle | "new" | null>(params.get("add") === "1" ? "new" : null)
 
   function close() {
@@ -41,7 +45,12 @@ export function AdminVehicles() {
               <span className="font-bold">
                 {vehicle.registration} <span className="font-semibold text-muted">· {vehicle.type_label}</span>
               </span>
-              <span className="text-sm text-muted">{vehicle.driver_name ? `Driver: ${vehicle.driver_name}` : "No driver assigned"}</span>
+              <span className="text-sm text-muted">
+                {vehicle.driver_name ? `Driver: ${vehicle.driver_name}` : "No driver assigned"}
+                {vehicle.helper_name ? ` · Helper: ${vehicle.helper_name}` : ""}
+                {vehicle.waste_streams?.length ? ` · Carries ${vehicle.waste_streams.map(streamLabel).join(", ").toLowerCase()}` : ""}
+                {vehicle.home_ward_name ? ` · ${vehicle.home_ward_name}` : ""}
+              </span>
             </div>
             <Badge tone={STATUS[vehicle.status].tone}>{STATUS[vehicle.status].label}</Badge>
           </button>
@@ -51,6 +60,8 @@ export function AdminVehicles() {
         <VehicleForm
           vehicle={editing === "new" ? null : editing}
           drivers={(drivers.data ?? []).filter((person) => person.active)}
+          helpers={(workers.data ?? []).filter((person) => person.active)}
+          providers={providers.data ?? []}
           onClose={close}
           onDone={() => {
             vehicles.reload()
@@ -62,7 +73,26 @@ export function AdminVehicles() {
   )
 }
 
-function VehicleForm({ vehicle, drivers, onClose, onDone }: { vehicle: Vehicle | null; drivers: PersonRecord[]; onClose: () => void; onDone: () => void }) {
+function VehicleForm({
+  vehicle,
+  drivers,
+  helpers,
+  providers,
+  onClose,
+  onDone,
+}: {
+  vehicle: Vehicle | null
+  drivers: PersonRecord[]
+  helpers: PersonRecord[]
+  providers: { id: string; name: string }[]
+  onClose: () => void
+  onDone: () => void
+}) {
+  const [streams, setStreams] = useState<string[]>(vehicle?.waste_streams ?? [])
+  const [capacity, setCapacity] = useState(vehicle?.capacity_note ?? "")
+  const [helper, setHelper] = useState(vehicle?.helper_id ?? "")
+  const [provider, setProvider] = useState(vehicle?.service_provider_id ?? "")
+  const [ward, setWard] = useState<Ward[]>(vehicle?.home_ward_id ? [{ id: vehicle.home_ward_id, name: vehicle.home_ward_name ?? "Home ward", ward_no: null, corporation: null }] : [])
   const [registration, setRegistration] = useState(vehicle?.registration ?? "")
   const [type, setType] = useState(vehicle?.vehicle_type ?? "auto_tipper")
   const [driver, setDriver] = useState(vehicle?.driver_id ?? "")
@@ -75,6 +105,7 @@ function VehicleForm({ vehicle, drivers, onClose, onDone }: { vehicle: Vehicle |
     setBusy(true)
     setError(null)
     try {
+      let id = vehicle?.id
       if (vehicle) {
         await patch(`/vehicles/${vehicle.id}`, {
           registration: registration.trim(),
@@ -83,8 +114,15 @@ function VehicleForm({ vehicle, drivers, onClose, onDone }: { vehicle: Vehicle |
           ...(driver ? { driver_id: driver } : { clear_driver: true }),
         })
       } else {
-        await post("/vehicles", { registration: registration.trim(), vehicle_type: type, driver_id: driver || null })
+        id = (await post<Vehicle>("/vehicles", { registration: registration.trim(), vehicle_type: type, driver_id: driver || null })).id
       }
+      await patch(`/vehicles/${id}`, {
+        waste_streams: streams,
+        capacity_note: capacity.trim(),
+        ...(helper ? { helper_id: helper } : { clear_helper: true }),
+        ...(ward[0] ? { home_ward_id: ward[0].id } : {}),
+        ...(provider ? { service_provider_id: provider } : {}),
+      })
       onDone()
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not save.")
@@ -117,6 +155,45 @@ function VehicleForm({ vehicle, drivers, onClose, onDone }: { vehicle: Vehicle |
             ))}
           </select>
         </Field>
+        <fieldset className="grid gap-1.5">
+          <legend className="mb-1 text-sm font-bold">Waste it can carry</legend>
+          <div className="flex flex-wrap gap-3">
+            {STREAMS.map((item) => (
+              <label key={item.value} className="flex items-center gap-1.5 text-sm">
+                <input
+                  type="checkbox"
+                  checked={streams.includes(item.value)}
+                  onChange={(event) => setStreams(event.target.checked ? [...streams, item.value] : streams.filter((value) => value !== item.value))}
+                />
+                {item.label}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <Field label="Capacity" hint="As printed on the vehicle or contract, for example 1.5 cubic metres. Leave blank if unknown.">
+          <input className="input" value={capacity} onChange={(event) => setCapacity(event.target.value)} maxLength={200} />
+        </Field>
+        <Field label="Helper">
+          <select className="input" value={helper} onChange={(event) => setHelper(event.target.value)}>
+            <option value="">No helper</option>
+            {helpers.map((person) => (
+              <option key={person.id} value={person.id}>
+                {person.display_name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Contractor or operator">
+          <select className="input" value={provider} onChange={(event) => setProvider(event.target.value)}>
+            <option value="">Not set</option>
+            {providers.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <WardPicker label="Home ward" value={ward} onChange={(wards) => setWard(wards.slice(-1))} />
         {vehicle ? (
           <Field label="Status">
             <select className="input" value={status} onChange={(event) => setStatus(event.target.value as Vehicle["status"])}>

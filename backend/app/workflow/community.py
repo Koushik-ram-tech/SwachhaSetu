@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from app.deps import AuthenticatedUser, current_user, require_manager
-from app.workflow.routes import _as, _distance_m, _iso, _privileged
+from app.workflow.routes import _as, _distance_m, _iso, _privileged, _today
 
 router = APIRouter()
 
@@ -170,6 +170,7 @@ def nearby_open_reports(
             from public.complaints
             where geom is not null
               and status not in ('rejected', 'resolved')
+              and record_class <> 'legacy'
               and submitted_at > now() - interval '30 days'
               and ST_DWithin(geom, ST_SetSRID(ST_MakePoint(%s, %s), 4326)::geography, 100)
             """,
@@ -205,6 +206,7 @@ def public_map(days: int = Query(default=90, ge=7, le=365)) -> dict[str, Any]:
             from public.complaints
             where submitted_at > now() - make_interval(days => %(days)s)
               and status <> 'rejected'
+              and record_class = 'operational'
               and latitude between %(lat0)s and %(lat1)s
               and longitude between %(lng0)s and %(lng1)s
             group by 1, 2
@@ -212,7 +214,12 @@ def public_map(days: int = Query(default=90, ge=7, le=365)) -> dict[str, Any]:
             {"cell": CELL, "days": days, "lat0": LAT_RANGE[0], "lat1": LAT_RANGE[1], "lng0": LNG_RANGE[0], "lng1": LNG_RANGE[1]},
         ).fetchall()
         confirmed = connection.execute(
-            "select count(*) as n from public.report_feedback where verdict = 'clean' and created_at > now() - make_interval(days => %s)",
+            """
+            select count(*) as n from public.report_feedback as feedback
+            join public.complaints as complaint on complaint.id = feedback.complaint_id
+            where feedback.verdict = 'clean' and complaint.record_class = 'operational'
+              and feedback.created_at > now() - make_interval(days => %s)
+            """,
             (days,),
         ).fetchone()["n"]
     cells = [
@@ -262,22 +269,30 @@ def suggest_assignment(complaint_id: UUID, user: AuthenticatedUser = Depends(req
 
     with _as(user) as connection:
         report = connection.execute(
-            "select id, latitude, longitude, waste_stream, quantity_category from public.complaints where id = %s",
+            "select id, latitude, longitude, waste_stream, quantity_category, gba_ward_id::text as ward_id from public.complaints where id = %s",
             (str(complaint_id),),
         ).fetchone()
     if not report:
         raise HTTPException(status_code=404, detail="That report is not available.")
     here = (report["latitude"], report["longitude"])
-    stream, size = report["waste_stream"], report["quantity_category"]
+    stream, size, ward = report["waste_stream"], report["quantity_category"], report["ward_id"]
+    needs_vehicle, vehicle_reason = _needs_vehicle(stream, size)
+    today = _today()
     with _privileged() as connection:
         workers = connection.execute(
             """
-            select profile.id::text, profile.display_name
+            select profile.id::text, profile.display_name, detail.designation, detail.home_ward_id::text as home_ward_id,
+              exists (select 1 from public.musters as muster
+                      where muster.user_id = profile.id and muster.service_date = %s and muster.ended_at is null) as checked_in,
+              (select count(*) from public.duty_runs as run
+                where run.assignee_id = profile.id and run.service_date = %s and run.status in ('scheduled', 'in_progress')) as routine_left
             from public.profiles as profile
             join public.user_roles as link on link.user_id = profile.id
             join public.roles as role on role.id = link.role_id
+            left join public.staff_details as detail on detail.user_id = profile.id
             where role.name = 'worker' and profile.active and profile.on_duty
-            """
+            """,
+            (today, today),
         ).fetchall()
         open_jobs = connection.execute(
             """
@@ -287,11 +302,18 @@ def suggest_assignment(complaint_id: UUID, user: AuthenticatedUser = Depends(req
         ).fetchall()
         vehicles = connection.execute(
             """
-            select vehicle.id::text, vehicle.registration, vehicle.vehicle_type, vehicle.driver_id::text, profile.display_name
+            select vehicle.id::text, vehicle.registration, vehicle.vehicle_type, vehicle.driver_id::text, profile.display_name,
+              vehicle.waste_streams, vehicle.home_ward_id::text as home_ward_id,
+              exists (select 1 from public.musters as muster
+                      where muster.user_id = profile.id and muster.service_date = %s and muster.ended_at is null
+                        and coalesce(muster.vehicle_ready, true)) as ready,
+              loc.latitude as live_lat, loc.longitude as live_lng, loc.recorded_at as live_at, loc.sharing
             from public.fleet_vehicles as vehicle
             join public.profiles as profile on profile.id = vehicle.driver_id
+            left join public.vehicle_locations as loc on loc.vehicle_id = vehicle.id
             where vehicle.status = 'available' and profile.active and profile.on_duty
-            """
+            """,
+            (today,),
         ).fetchall()
 
     notes: list[str] = []
@@ -300,47 +322,84 @@ def suggest_assignment(complaint_id: UUID, user: AuthenticatedUser = Depends(req
     if stream == "sanitary":
         notes.append("Sanitary waste. Make sure the worker has gloves and a mask.")
 
-    worker_choice = None
-    best_score = None
-    for person in workers:
+    # Workers: checked in today, same ward, suitable designation, little routine work left,
+    # few open cleanups, other work close by. Distance only ranks; it is never shown as a road distance.
+    def worker_score(person: dict[str, Any]) -> tuple[float, list[str]]:
         mine = [job for job in open_jobs if job["worker_id"] == person["id"]]
         nearest = min((_distance_m(here, (job["latitude"], job["longitude"])) for job in mine), default=None)
-        # One open job weighs about the same as 2 km of travel to reach this spot.
-        score = len(mine) * 2000 + (nearest if nearest is not None else 1500)
-        if best_score is None or score < best_score:
-            best_score = score
-            parts = [f"{len(mine)} open job{'s' if len(mine) != 1 else ''}"]
-            if nearest is not None and nearest < 3000:
-                parts.append(f"already working {nearest / 1000:.1f} km away")
-            worker_choice = {"id": person["id"], "name": person["display_name"], "reason": ", ".join(parts).capitalize() + "."}
-    if worker_choice is None:
+        wanted = ("collection_helper", "pourakarmika") if needs_vehicle else ("pourakarmika", "collection_helper")
+        designation = person["designation"]
+        score = 0.0 if person["checked_in"] else 5000
+        score += 0 if (ward and person["home_ward_id"] == ward) else 800
+        score += 0 if designation in (None, wanted[0]) else 300
+        score += len(mine) * 2000 + int(person["routine_left"]) * 700
+        score += 0 if (nearest is not None and nearest < 2000) else 400
+        parts = ["checked in today" if person["checked_in"] else "not checked in yet"]
+        if ward and person["home_ward_id"] == ward:
+            parts.append("works in this ward")
+        if designation:
+            parts.append(designation.replace("_", " "))
+        parts.append(f"{len(mine)} open cleanup{'s' if len(mine) != 1 else ''}")
+        if int(person["routine_left"]):
+            parts.append(f"{person['routine_left']} routine dut{'ies' if int(person['routine_left']) != 1 else 'y'} left today")
+        if nearest is not None and nearest < 2000:
+            parts.append("has other work nearby")
+        return score, parts
+
+    worker_choice = None
+    ranked_workers = sorted(((worker_score(person), person) for person in workers), key=lambda item: item[0][0])
+    if ranked_workers:
+        (_, parts), person = ranked_workers[0]
+        worker_choice = {"id": person["id"], "name": person["display_name"], "reason": "; ".join(parts).capitalize() + "."}
+    else:
         notes.append("No worker is on duty right now.")
 
-    needs_vehicle, vehicle_reason = _needs_vehicle(stream, size)
     vehicle_choice = None
     if needs_vehicle:
         preference = VEHICLE_PREFERENCE.get(stream or "uncertain", VEHICLE_PREFERENCE["uncertain"])
-        ranked = sorted(
-            vehicles,
-            key=lambda vehicle: (
+        now = datetime.now(timezone.utc)
+
+        def fresh(vehicle: dict[str, Any]) -> bool:
+            return bool(vehicle["sharing"] and vehicle["live_at"] and (now - vehicle["live_at"]).total_seconds() < 120)
+
+        def carries(vehicle: dict[str, Any]) -> bool:
+            streams = list(vehicle["waste_streams"] or [])
+            return not streams or not stream or stream in streams
+
+        def vehicle_key(vehicle: dict[str, Any]) -> tuple:
+            pending = sum(1 for job in open_jobs if job["driver_id"] == vehicle["driver_id"] and job["pickup_status"] == "pending")
+            distance = _distance_m(here, (vehicle["live_lat"], vehicle["live_lng"])) if fresh(vehicle) else 50_000
+            return (
+                0 if carries(vehicle) else 1,
                 preference.index(vehicle["vehicle_type"]) if vehicle["vehicle_type"] in preference else len(preference),
-                sum(1 for job in open_jobs if job["driver_id"] == vehicle["driver_id"] and job["pickup_status"] == "pending"),
-            ),
-        )
+                0 if vehicle["ready"] else 1,
+                0 if (ward and vehicle["home_ward_id"] == ward) else 1,
+                pending,
+                distance,
+            )
+
+        ranked = sorted(vehicles, key=vehicle_key)
         if ranked:
             pick = ranked[0]
             pending = sum(1 for job in open_jobs if job["driver_id"] == pick["driver_id"] and job["pickup_status"] == "pending")
-            suits = pick["vehicle_type"] in preference[:2]
             label = VEHICLE_LABELS.get(pick["vehicle_type"], "vehicle")
-            reason = f"{label.capitalize()} {'suits this waste' if suits else 'is the closest match available'}; driver has {pending} pickup{'s' if pending != 1 else ''} waiting."
+            parts = [f"{label.capitalize()} {'suits this waste' if pick['vehicle_type'] in preference[:2] else 'is available'}"]
+            parts.append("checked in and ready" if pick["ready"] else "driver not checked in yet")
+            if ward and pick["home_ward_id"] == ward:
+                parts.append("based in this ward")
+            if fresh(pick):
+                parts.append("shared its location in the last 2 minutes")
+            parts.append(f"{pending} pickup{'s' if pending != 1 else ''} waiting; add this after the routine route")
             vehicle_choice = {
                 "vehicle_id": pick["id"],
                 "registration": pick["registration"],
                 "vehicle_type": pick["vehicle_type"],
                 "driver_id": pick["driver_id"],
                 "driver_name": pick["display_name"],
-                "reason": reason,
+                "reason": "; ".join(parts) + ".",
             }
+            if not carries(pick):
+                notes.append("No free vehicle is set up for this kind of waste. Check before sending this one.")
             if stream == "construction_demolition" and pick["vehicle_type"] == "auto_tipper":
                 notes.append("Only an auto tipper is free. Debris is better moved by a tractor or a heavier vehicle.")
         else:

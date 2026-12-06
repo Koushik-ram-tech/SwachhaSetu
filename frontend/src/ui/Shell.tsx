@@ -31,6 +31,8 @@ const NAV: Record<AppRole, NavItem[]> = {
     { label: "Overview", to: "/app/administrator", icon: "home" },
     { label: "People", to: "/app/administrator/people", icon: "people" },
     { label: "Vehicles", to: "/app/administrator/vehicles", icon: "truck" },
+    { label: "Areas", to: "/app/administrator/areas", icon: "list" },
+    { label: "Reference", to: "/app/administrator/reference", icon: "today" },
   ],
 }
 

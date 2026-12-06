@@ -8,6 +8,15 @@ import { SIZES, WASTE_TYPES } from "../../lib/waste.ts"
 import { Card, ErrorNote, Notice, Page } from "../../ui/ui.tsx"
 import { LocationField, type PickedLocation } from "./LocationField.tsx"
 
+type Place = {
+  location_match: string
+  ward_label: string | null
+  corporation_label: string | null
+  collection_notes: string[]
+  nearby_centres: { name: string; label: string }[]
+  attribution: string
+}
+
 export function ReportWaste() {
   const key = useRef(crypto.randomUUID())
   const fileInput = useRef<HTMLInputElement | null>(null)
@@ -20,6 +29,7 @@ export function ReportWaste() {
   const nearby = useApi<{ open: number; being_cleaned: number }>(
     location ? `/public/nearby?lat=${location.lat.toFixed(5)}&lng=${location.lng.toFixed(5)}` : null,
   )
+  const place = useApi<Place>(location ? `/geo/place?lat=${location.lat.toFixed(5)}&lng=${location.lng.toFixed(5)}` : null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [created, setCreated] = useState<Report | null>(null)
@@ -137,6 +147,28 @@ export function ReportWaste() {
         <Card className="grid gap-3">
           <h2 className="text-lg font-extrabold">2. Where is it?</h2>
           <LocationField value={location} onChange={setLocation} />
+          <Notice tone="plain">
+            SwachhaSetu is an independent academic application, not an official municipal complaint system. For an official complaint call 1533 or use Sahaaya 2.0.
+          </Notice>
+          {place.data ? (
+            <div className="grid gap-1 rounded-xl border border-line p-3 text-sm" data-testid="ward-info">
+              <span className="font-bold">
+                {place.data.location_match === "matched"
+                  ? `${place.data.ward_label}${place.data.corporation_label ? `, ${place.data.corporation_label}` : ""}`
+                  : "This spot could not be placed in a single ward. A supervisor will check it."}
+              </span>
+              {place.data.collection_notes.map((line) => (
+                <span key={line}>Collection: {line}</span>
+              ))}
+              {place.data.nearby_centres.length ? (
+                <span>
+                  Dry waste centres within 2 km: {place.data.nearby_centres.map((centre) => centre.name).join(", ")}.{" "}
+                  <span className="text-muted">({place.data.nearby_centres[0].label})</span>
+                </span>
+              ) : null}
+              <span className="text-xs text-muted">{place.data.attribution}</span>
+            </div>
+          ) : null}
           {location && nearby.data && nearby.data.open > 0 ? (
             <Notice tone="plain">
               {nearby.data.open === 1 ? "Someone has already reported a spot" : `${nearby.data.open} reports are already open`} within 100 m of here

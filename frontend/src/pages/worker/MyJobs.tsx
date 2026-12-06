@@ -5,6 +5,8 @@ import type { Job } from "../../lib/types.ts"
 import { useApi } from "../../lib/useApi.ts"
 import { MapView } from "../../ui/MapView.tsx"
 import { Badge, Empty, ErrorNote, Hero, jobTone, Loading } from "../../ui/ui.tsx"
+import { DutyDay } from "../../ui/DutyDay.tsx"
+
 
 export function WorkerJobs() {
   const auth = useAuth()
@@ -19,6 +21,7 @@ export function WorkerJobs() {
         title={greeting(auth.account?.displayName)}
         text={jobs.data ? (todo.length ? `You have ${todo.length} cleanup${todo.length > 1 ? "s" : ""} to do. Tap one to begin.` : "You're all clear for now.") : "Loading your cleanups…"}
       />
+      <DutyDay />
       {jobs.loading && !jobs.data ? <Loading /> : null}
       {jobs.error ? <ErrorNote message={jobs.error} onRetry={jobs.reload} /> : null}
       {jobs.data && todo.length === 0 ? <Empty title="No cleanups right now">New work from your supervisor will show up here.</Empty> : null}
