@@ -53,6 +53,11 @@ test("report, assign, clean, collect, approve, and see it cleaned", async ({ bro
   await worker.getByRole("button", { name: "Send for approval" }).click()
   await expect(worker.getByText("Sent. Your supervisor will check")).toBeVisible()
 
+  // Approval waits for the pickup.
+  await supervisor.reload()
+  await expect(supervisor.getByRole("button", { name: "Approve" })).toBeDisabled()
+  await expect(supervisor.getByText("The driver has not collected the waste yet.", { exact: false })).toBeVisible()
+
   const driver = await signIn(browser, "driver@swachhasetu.local")
   const stop = driver.locator(".card", { hasText: reference })
   await expect(driver.getByRole("link", { name: /Start route in Google Maps/ })).toHaveAttribute("href", /google\.com\/maps\/dir/)
@@ -71,4 +76,21 @@ test("report, assign, clean, collect, approve, and see it cleaned", async ({ bro
   await expect(citizen.getByText("The spot has been cleaned.", { exact: false })).toBeVisible()
   await citizen.getByTestId("feedback-card").getByRole("button", { name: /Yes, it's clean/ }).click()
   await expect(citizen.getByText("Thanks for confirming")).toBeVisible()
+})
+
+test("administrator adds a staff member and sees them listed", async ({ browser }) => {
+  const admin = await signIn(browser, "administrator@swachhasetu.local")
+  const email = `e2e.worker.${Date.now()}@swachhasetu.local`
+  await admin.goto("/app/administrator/people")
+  await admin.getByRole("button", { name: "Add staff member" }).click()
+  const dialog = admin.getByRole("dialog")
+  await dialog.getByLabel("Full name").fill("E2E Worker")
+  await dialog.getByLabel("Email (used to sign in)").fill(email)
+  await dialog.getByLabel("Temporary password").fill(PASSWORD)
+  await dialog.getByRole("button", { name: "Create account" }).click()
+  await expect(dialog).toHaveCount(0)
+  await expect(admin.getByText("E2E Worker").first()).toBeVisible()
+
+  await admin.goto("/app/administrator/vehicles")
+  await expect(admin.getByRole("heading", { name: "Vehicles" })).toBeVisible()
 })

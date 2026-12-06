@@ -81,7 +81,7 @@ Every role also has **My profile**, to change their name or password, and a ligh
 
    Change anything you like, pick the date, add instructions, then tap **Assign cleanup**.
 5. Alternatively, tap **Ask for details** to ask the citizen a question, or **Close report** with a reason the citizen will see.
-6. When the worker sends the after photo, open the cleanup from **Today** or **Cleanups**. Compare before and after, then tap **Approve** or **Send back** with a note. Approving tells the citizen the spot is cleaned.
+6. When the worker sends the after photo, open the cleanup from **Today** or **Cleanups**. Compare before and after, then tap **Approve** or **Send back** with a note. Approving tells the citizen the spot is cleaned. If a vehicle was sent, **Approve** stays disabled until the driver marks the waste collected.
 7. On **Team**, mark workers and drivers **On duty** or **Off duty**, and vehicles **Under repair** or **Available**. Problems reported by drivers appear here too.
 
 **When a cleanup needs someone new**

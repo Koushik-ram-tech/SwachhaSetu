@@ -223,3 +223,17 @@ The project owner asked for a more complete, real-world website while keeping ea
 ## D41. Role guide and local demo sign-in (6 December 2026)
 
 The project owner asked for a simple written guide to the roles, their responsibilities and each user's workflow, and for the project to stay simple. `docs/USER_GUIDE.md` is that guide. The same content is in the website at `/how-it-works`, from `frontend/src/content/roles.ts`, with an animated six-step loop and a role picker. Signed-in users reach it from the account menu under "Help: how my role works". The sign-in page shows one-tap demo buttons for the five accounts in `supabase/seed.sql`, only when `import.meta.env.DEV` is true. The production bundle was checked and does not contain the demo password. No workflow, schema or API change was needed. The research detector remains off by default (`DETECTION_ENABLED=false`), so the running product has no simulation or model step.
+
+## D42. Demonstration readiness: pickup before approval, scenario tests, deployment plan (6 December 2026)
+
+- **Defect fixed.** A supervisor could approve a cleanup, and so mark the citizen's report "Cleaned", while the driver had not yet collected the waste. Approval now returns 409 while `pickup_status = 'pending'`. The supervisor's Approve button is disabled with an explanation. Migration `20261206090000_pickup_before_approval.sql` adds the check constraint `status <> 'completed' or pickup_status <> 'pending'`, so no other path can do it. Existing local rows did not violate it.
+- **Scenario tests.** `backend/tests/test_demo_scenarios.py` covers:
+  - pickup before approval, including the database constraint
+  - clarification, closing a report, worker refusal with reassignment, and send-back
+  - a supervisor marking a vehicle under repair or a worker off duty
+  - administrator management: create, sign in, change role, assign a vehicle, deactivate, retire a vehicle, and no self-lockout
+
+  `frontend/e2e/workflow.spec.ts` now also checks the disabled Approve button and an administrator adding staff.
+- **Caddy routes.** The deployed Caddyfiles forwarded only the Stage 2–7 API paths. They now use one `@api` matcher that matches the current FastAPI paths. The model-file block was a `respond`, which Caddy orders after `handle`, so it never fired; it is now the first `handle`. Both files pass `caddy validate`, and the routing was checked against a local container. AWS was not changed. See `DEPLOYMENT_UPDATE_PLAN.md`.
+- **Checkpoint.** Local commit `cd5326a` captures the D39–D41 application. The Stage 5–7 screenshot folders, `.env` files, checkpoints and raw data are excluded. Nothing was pushed, and there is no remote.
+- **Detector.** Assessed, not implemented. Restoring it as an optional supervisor card needs no schema or API change, but the 1.1 GiB inference memory is tight on the current `t4g.small`.

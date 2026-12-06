@@ -51,7 +51,7 @@ export const ROLE_GUIDES: RoleGuide[] = [
       { title: "Review a report", text: "Look at the photo and map. If it repeats a nearby report, tap Same spot to merge it." },
       { title: "Accept and assign", text: "The app suggests a worker, and a vehicle if needed. Change anything, then tap Assign cleanup." },
       { title: "Or ask, or close", text: "Ask for details if the photo is unclear, or close the report with a reason the citizen will see." },
-      { title: "Approve", text: "When the worker sends the after photo, compare before and after. Approve, or send it back with a note." },
+      { title: "Approve", text: "When the worker sends the after photo, compare before and after. Approve, or send it back with a note. If a vehicle was sent, approve once the driver has collected." },
     ],
     cannot: ["Create staff accounts or vehicles. The administrator does that."],
   },

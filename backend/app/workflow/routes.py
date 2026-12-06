@@ -758,11 +758,16 @@ def approve_job(job_id: UUID, user: AuthenticatedUser = Depends(require_manager)
         row = _job_visible(user, job_id, lock=True, connection=connection)
         if row["status"] != "awaiting_review":
             raise HTTPException(status_code=409, detail="This job is not waiting for approval.")
+        if row["pickup_status"] == "pending":
+            raise HTTPException(
+                status_code=409,
+                detail="The driver has not collected the waste yet. Approve once the pickup is marked collected.",
+            )
         connection.execute(
             """
             update public.cleanup_jobs
             set status = 'completed', completed_at = now(), completed_by = %s, review_note = null
-            where id = %s
+            where id = %s and pickup_status <> 'pending'
             """,
             (user.id, str(job_id)),
         )

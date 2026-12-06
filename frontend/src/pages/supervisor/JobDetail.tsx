@@ -48,10 +48,12 @@ export function SupervisorJobDetail() {
               <h2 className="text-lg font-extrabold">Check the work</h2>
               <p className="text-muted">Compare the photos. Approve if the spot is clean. The citizen will be told it's done.</p>
               {item.worker_note ? <Notice tone="plain">Worker's note: “{item.worker_note}”</Notice> : null}
-              {item.pickup_status === "pending" ? <Notice tone="warn">The driver has not marked the waste as collected yet.</Notice> : null}
+              {item.pickup_status === "pending" ? (
+                <Notice tone="warn">The driver has not collected the waste yet. You can approve once the pickup is marked collected.</Notice>
+              ) : null}
               {error ? <ErrorNote message={error} /> : null}
               <div className="grid grid-cols-2 gap-2">
-                <button type="button" className="btn btn-good btn-big" onClick={() => void approve()} disabled={busy}>
+                <button type="button" className="btn btn-good btn-big" onClick={() => void approve()} disabled={busy || item.pickup_status === "pending"}>
                   {busy ? "Approving…" : "Approve"}
                 </button>
                 <button type="button" className="btn btn-outline btn-big" onClick={() => setDialog("sendback")}>

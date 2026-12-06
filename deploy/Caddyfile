@@ -17,60 +17,14 @@
 		X-Content-Type-Options nosniff
 		Referrer-Policy same-origin
 	}
+	# Never serve model files. A plain respond runs after handle, so this must be a handle.
 	@weights path *.pt *.pth *.onnx /weights* /models*
-	respond @weights 404
-	handle /health* {
-		reverse_proxy api:8000
+	handle @weights {
+		respond 404
 	}
-	handle /me* {
-		reverse_proxy api:8000
-	}
-	handle /authorization* {
-		reverse_proxy api:8000
-	}
-	handle /wards* {
-		reverse_proxy api:8000
-	}
-	handle /fleet* {
-		reverse_proxy api:8000
-	}
-	handle /tasks* {
-		reverse_proxy api:8000
-	}
-	handle /historical* {
-		reverse_proxy api:8000
-	}
-	handle /imports* {
-		reverse_proxy api:8000
-	}
-	handle /scenarios* {
-		reverse_proxy api:8000
-	}
-	handle /workforce* {
-		reverse_proxy api:8000
-	}
-	handle /vehicles* {
-		reverse_proxy api:8000
-	}
-	handle /collection-tasks* {
-		reverse_proxy api:8000
-	}
-	handle /facilities* {
-		reverse_proxy api:8000
-	}
-	handle /operations* {
-		reverse_proxy api:8000
-	}
-	handle /optimization* {
-		reverse_proxy api:8000
-	}
-	handle /complaints* {
-		reverse_proxy api:8000
-	}
-	handle /cleanup-tasks* {
-		reverse_proxy api:8000
-	}
-	handle /cleanup-evidence* {
+	# API paths served by FastAPI (D42). Keep in step with app.openapi() paths.
+	@api path /health* /me* /authorization* /complaints* /jobs* /driver* /overview* /people* /public* /staff* /vehicles* /vehicle-issues*
+	handle @api {
 		reverse_proxy api:8000
 	}
 	handle {
