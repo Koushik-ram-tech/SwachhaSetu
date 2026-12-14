@@ -14,6 +14,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from app.agent import data
+from app.agent.guardrails import normalize_tool_arguments, sanitize_tool_result
 from app.agent.llm import AgentUnavailable, model_problem, run_agent
 from app.agent.reports import KINDS, render
 from app.deps import AuthenticatedUser, require_admin, require_manager
@@ -28,9 +29,19 @@ _ASKS: dict[str, deque[float]] = defaultdict(deque)
 ASK_LIMIT = 20
 ASK_WINDOW_SECONDS = 600
 
-WARD_ARG = {"ward": {"type": "string", "description": "Optional ward name or number to narrow the answer. Only the user's own wards are allowed."}}
+WARD_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "ward": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Optional ward name or number to narrow the answer. Only the user's own wards are allowed.",
+        }
+    },
+    "additionalProperties": False,
+}
 TOOLS: list[dict[str, Any]] = [
-    {"type": "function", "function": {"name": name, "description": description, "parameters": {"type": "object", "properties": WARD_ARG}}}
+    {"type": "function", "function": {"name": name, "description": description, "parameters": WARD_SCHEMA}}
     for name, description in (
         ("get_daily_report", "Today's full summary: automatically generated routine duties, attendance (on duty, late, absent, not yet due), vehicles, GPS freshness, extra citizen cleanups booked with their crew and window, and cleanups that need reassigning."),
         ("get_duties", "Today's routine duties generated from the schedules, with crew, time, attendance and status, and which need cover or are delayed."),
@@ -153,9 +164,12 @@ def agent_ask(body: AskBody, user: AuthenticatedUser = Depends(require_manager),
         kind = TOOL_KINDS.get(name)
         if not kind:
             return {"error": f"Unknown tool {name}."}
-        ward = arguments.get("ward") if isinstance(arguments.get("ward"), str) else None
+        normalized, arg_error = normalize_tool_arguments(arguments)
+        if arg_error:
+            return {"error": arg_error}
+        ward = normalized.get("ward")
         try:
-            return build(kind, user, ward)
+            return sanitize_tool_result(build(kind, user, ward))
         except HTTPException as exc:
             return {"error": exc.detail}
 
